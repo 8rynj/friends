@@ -1,0 +1,11 @@
+{
+  // Node-side scripts (check:supabase). Typechecked separately from the app so
+  // Node globals (Buffer, __dirname, node:fs) stay out of the RN app's types.
+  // CI runs `npx tsc --noEmit -p scripts`.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "jest"]
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules"]
+}

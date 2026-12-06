@@ -37,7 +37,7 @@ import {
   SpaceGrotesk_700Bold,
 } from '@expo-google-fonts/space-grotesk';
 import { colors } from '../src/theme';
-import { ErrorBoundary } from '../src/components';
+import { DevBackendBadge, ErrorBoundary } from '../src/components';
 import { startSupabaseSync, stopSupabaseSync, useStore } from '../src/store/useStore';
 import { useNudgeReminders } from '../src/hooks/useNudgeReminders';
 import { useAuthStore } from '../src/store/useAuthStore';
@@ -195,6 +195,7 @@ export default function RootLayout() {
             />
           </Stack>
         </ErrorBoundary>
+        <DevBackendBadge />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
