@@ -471,6 +471,14 @@ pushes for anything due.
   `main` (fetch first — check `git log HEAD..origin/main` is empty, not just
   `origin/main..HEAD`) and open one PR per change into `main`; CI must be green
   before merging.
+- **Always branch from `main`, never from whatever is checked out.** A fresh
+  clone or session may land on another branch (GitHub's default was once an
+  old June scaffold branch). Before your first edit, run
+  `git fetch origin && git switch -c <new-branch> origin/main`.
+- If this file mentions `claude/react-native-app-build-swtzi8` or "PR #1", you
+  are reading a stale copy from an old branch: switch to `main` and re-read it.
+- One branch per PR. Delete the branch once its PR is merged or abandoned;
+  don't reuse old branches for new work.
 - Commit + push when a unit of work is done and verified. Keep sessions scoped to
   one milestone; start a fresh session for the next (the repo is the context).
 
