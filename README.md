@@ -67,6 +67,12 @@ from the design guidelines so screens stay declarative:
 Colors, type scale, spacing, radii, shadow offsets and motion timings live in
 `src/theme`. Reference roles there rather than raw hex.
 
+## Branches
+
+`main` is the only long-lived branch and the base for all work. Start every
+change on a new branch from the latest `origin/main`, open one PR into `main`,
+and delete the branch after it merges. See `CLAUDE.md` → "Git / workflow".
+
 ## Not yet built (future milestones)
 
 SMS magic-link auth · NFC bump · SMS/search connect · deep-link claim flow ·
