@@ -51,11 +51,12 @@ Fast verification loop used in this project (no device needed):
 
 ```bash
 npx tsc --noEmit                                   # typecheck
+npx tsc --noEmit -p scripts                        # typecheck Node scripts (own tsconfig, Node types)
 npm test                                           # Jest unit tests (engine + store)
 EXPO_OFFLINE=1 CI=1 npx expo export --platform web # bundles every route via Metro — catches import/runtime errors
 ```
 
-CI (`.github/workflows/ci.yml`) runs exactly those three on every PR. Tests use
+CI (`.github/workflows/ci.yml`) runs exactly those on every PR. Tests use
 **jest-expo** and live in `src/**/__tests__/*.test.ts`; they cover the pure logic
 layers (commonality engine, nudges, Zustand store) — not RN screens. AsyncStorage
 is mocked in `jest.setup.js` so the persisted store imports under Node.
@@ -109,6 +110,8 @@ supabase/
                           device tokens and calls the Expo Push API — the
                           live counterpart of server/sendPush.ts (see
                           "Push notifications (server-driven)" below)
+scripts/                  Node-side tooling (own tsconfig; run via tsx)
+  check-supabase.ts       `npm run check:supabase` CLI; logic in supabaseHealth.ts (+ __tests__)
 server/
   sendPush.ts             Node-callable reference push-send function (Expo Push API);
                           supabase/functions/send-push/ is what's actually deployed
@@ -257,6 +260,20 @@ not a demo.
 4. Turn on Auth → Providers → Phone and set Twilio as the SMS provider — phone
    sign-in is required for sync (RLS has no anonymous access path).
 5. Restart Metro (`npx expo start -c` to clear the env cache).
+6. Verify with `npm run check:supabase` — reads `.env.local` (then `.env`;
+   shell env wins), pings the project, checks the phone provider, and probes
+   for every table/RPC each migration adds (and the columns/overload 0006
+   drops), printing pass/fail per migration and "applied through 000N". Uses
+   only the anon key and never writes (RPCs are called via GET, which
+   PostgREST runs read-only). Exits non-zero on any failure, including when
+   Supabase isn't configured. **When adding a migration, add its markers to
+   `MIGRATION_CHECKS` in `scripts/supabaseHealth.ts`** — a test fails if a
+   `.sql` file has no entry.
+
+In dev builds a small pill in the top-right corner (`DevBackendBadge`, driven
+by `backendMode` in `src/lib/supabase.ts`) reads **Mock data** or **Live
+Supabase · <project-ref>**. It reflects configuration, not reachability — use
+the check script for that. It renders nothing in release builds.
 
 **Schema (`supabase/migrations/`):** `profiles` (`id = auth.uid()`, one row per
 user — `handle_new_user()` auto-creates a stub on signup), `connections` (one

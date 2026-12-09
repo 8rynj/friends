@@ -14,11 +14,15 @@ import 'react-native-url-polyfill/auto';
 import { AppState } from 'react-native';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getBackendMode } from './backendMode';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 export const isSupabaseConfigured = !!supabaseUrl && !!supabaseAnonKey;
+
+/** Mock vs live, for the dev-only backend badge (src/components/DevBackendBadge.tsx). */
+export const backendMode = getBackendMode(supabaseUrl, supabaseAnonKey);
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl!, supabaseAnonKey!, {

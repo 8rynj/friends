@@ -37,6 +37,11 @@ jobs:
       - name: TypeScript typecheck
         run: npx tsc --noEmit
 
+      # Node-side scripts (npm run check:supabase) have their own tsconfig so
+      # Node globals stay out of the app's types.
+      - name: TypeScript typecheck (scripts)
+        run: npx tsc --noEmit -p scripts
+
       # Unit tests for the logic layers (commonality engine, nudges, store) via
       # jest-expo. CI keeps Jest non-interactive and fails on empty test runs.
       - name: Unit tests

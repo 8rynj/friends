@@ -6,7 +6,7 @@
 module.exports = {
   preset: 'jest-expo',
   setupFiles: ['<rootDir>/jest.setup.js'],
-  testMatch: ['<rootDir>/src/**/__tests__/**/*.test.ts'],
+  testMatch: ['<rootDir>/src/**/__tests__/**/*.test.ts', '<rootDir>/scripts/**/__tests__/**/*.test.ts'],
   // Keep coverage scoped to the logic we actually exercise here.
   collectCoverageFrom: ['src/engine/**/*.ts', 'src/store/**/*.ts'],
 };
