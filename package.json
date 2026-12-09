@@ -58,7 +58,8 @@
     "build:ios:preview": "eas build --platform ios --profile preview",
     "build:ios:production": "eas build --platform ios --profile production",
     "submit:ios": "eas submit --platform ios --profile production",
-    "build:ios:dev-client": "eas build --platform ios --profile development"
+    "build:ios:dev-client": "eas build --platform ios --profile development",
+    "ios:device:free": "KNOWABLE_FREE_SIGNING=1 expo prebuild -p ios --clean && KNOWABLE_FREE_SIGNING=1 expo run:ios --device"
   },
   "private": true
 }
