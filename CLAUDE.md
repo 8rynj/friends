@@ -454,6 +454,13 @@ pushes for anything due.
   everywhere else so bump degrades to an in-app "NFC isn't available here"
   message instead of throwing. iOS also needs a paid Apple Developer account
   for the Core NFC entitlement to actually work on-device.
+- **Free Apple ID (Personal Team) can't sign the normal iOS build.** It
+  can't hold the NFC Tag Reading or Push Notifications capabilities. For a
+  local on-device test, run `npm run ios:device:free`. It sets
+  `KNOWABLE_FREE_SIGNING=1`, which makes `app.config.js` drop the NFC plugin
+  and strip `aps-environment`. NFC bump then shows "unavailable" and remote
+  push stays off. Never use it for EAS/TestFlight builds. Expo Go isn't an
+  option on iPhone either, because App Store Expo Go only runs the newest SDK.
 - **Yoga ≠ web layout:** the marquee single-line fix measures width off-screen
   and renders fixed-width copies because `alignSelf`/`numberOfLines` shrink-wrap
   differently than on web. Watch for similar web-vs-native layout gaps.
