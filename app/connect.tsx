@@ -2,8 +2,8 @@
  * Connect — V1.5 light data pull manager (Spec §6 / §8 Integrations).
  *
  * Lists the data-pull platforms; connecting one pulls signals onto the
- * profile and feeds the commonality engine. Letterboxd and Goodreads run
- * real (unofficial, username-based) pulls; Spotify and Strava run real OAuth
+ * profile and feeds the commonality engine. Letterboxd, Goodreads and
+ * Polarsteps run real (unofficial, username-based) pulls; Spotify and Strava run real OAuth
  * pulls once their env vars are configured (falls back to the simulated dev
  * pull otherwise, same as every other source, which has no real adapter
  * yet). Connected platforms show their pulled highlights.
@@ -80,10 +80,10 @@ export default function ConnectScreen() {
     }
   };
 
-  // Letterboxd and Goodreads are both real, unofficial, public-username-based
-  // pulls (no OAuth) — each gets its own username input + pull state below,
-  // keyed by source so the two don't share state.
-  const USERNAME_PULL_SOURCES: DataPullSource[] = ['letterboxd', 'goodreads'];
+  // Letterboxd, Goodreads and Polarsteps are real, unofficial, public-username-
+  // based pulls (no OAuth) — each gets its own username input + pull state
+  // below, keyed by source so they don't share state.
+  const USERNAME_PULL_SOURCES: DataPullSource[] = ['letterboxd', 'goodreads', 'polarsteps'];
   const [usernameInputs, setUsernameInputs] = useState<Partial<Record<DataPullSource, string>>>(() =>
     Object.fromEntries(
       USERNAME_PULL_SOURCES.map((s) => [s, handles.find((h) => h.source === s)?.value ?? '']),

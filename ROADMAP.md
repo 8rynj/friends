@@ -95,6 +95,36 @@ now unblocked on live credentials for the first time, since Goodreads works
 today with zero setup. `npx tsc --noEmit` clean, `npm test -- --ci` 52/52
 passing, `EXPO_OFFLINE=1 CI=1 npx expo export --platform web` bundles clean.
 
+This pass adds Polarsteps (`src/data/adapters/polarsteps.ts`) — real, no
+keys, after checking all three remaining sources against what each provider
+offers today (2026-12). **Bandsintown is not feasible:** its API is
+artist-centric only (`/artists/{name}` and `/artists/{name}/events`) with no
+endpoint for a fan's tracked artists or RSVPs, keys are issued only to an
+artist's own team or to companies that pass a manual Integrations review
+("personal and educational projects are not accepted"), and fan profiles are
+login-only (no public profile URL or feed to read instead) — so it stays
+simulated. **LinkedIn is not feasible** either: Sign In with LinkedIn only
+exposes name/email/photo, and title/company need a partner-approved product;
+scraping public profiles is against its terms — stays simulated.
+**Polarsteps works:** its web app reads public profiles from
+`api.polarsteps.com/users/byusername/<username>`, which answers with no cookie
+or token for public trips as long as a `Polarsteps-Api-Version` header is sent
+(version 73; without it every path 404s) — verified against a real public
+profile with credentials omitted. The adapter maps the step localities across
+the member's public trips (most recent trip first) plus the countries they
+were in onto `PulledData.polarsteps.places`, which the engine's `travel` facet
+already intersects with self-reported travel. It joins Letterboxd/Goodreads in
+`app/connect.tsx`'s `USERNAME_PULL_SOURCES` and onboarding's `PULL_SOURCES`
+(accepts a bare username, `@username` or the profile URL). Caveat: the
+endpoint and version header are undocumented — if real usernames start 404ing,
+bump `POLARSTEPS_API_VERSION`. First adapter unit tests added
+(`src/data/__tests__/polarsteps.test.ts`, mocked `fetch`). So 3B is now ✅ as
+far as remote work goes — Strava, Goodreads and Polarsteps real, Bandsintown
+and LinkedIn simulated-only by necessity (same shape as Partiful), revisit if
+either opens a fan/member-data API. `npx tsc --noEmit` clean, `npm test --
+--ci` 69/69 passing, `EXPO_OFFLINE=1 CI=1 npx expo export --platform web`
+bundles clean.
+
 This pass lands 3C — Partiful as a commonality source, alongside the mutual-
 friends graph that already landed. `PulledData` gains `partiful: { events:
 string[] }`, `HandleSource`/`DataPullSource` gain `'partiful'`, and
@@ -184,9 +214,8 @@ Store submission checklist (see the PR) for the remaining human-only steps
 (App Store Connect data-entry, final screenshot recapture, TestFlight
 review submission).
 
-All three passes (3C, 4B's crush mechanic, 4A) are now done; the next
-remotely-completable milestone is 3B (remaining data-pull adapters) — see
-"Recommended order" below.
+All three passes (3C, 4B's crush mechanic, 4A) are now done, and 3B is done
+too (see its Polarsteps pass above) — see "Recommended order" below.
 
 ## Status table
 
@@ -204,7 +233,7 @@ remotely-completable milestone is 3B (remaining data-pull adapters) — see
 | 2B | Push notifications | 🟡 | Client: token registration/gate/deep-links unchanged; store now syncs the token to a new `push_tokens` table (`src/data/repository.ts` `savePushTokenRemote`, called from `useStore.ts`'s sync subscriber + `settings.tsx`'s sign-out). Server: `supabase/migrations/0004_push_notifications.sql` adds `push_tokens` + RLS, a `nudges.pushed_at` column, and three dispatch paths — `confirm_connection` fires on new connections, a `profiles` update trigger diffs self-reported facets old vs new and fires on new shared items, a 15-min `pg_cron` job fires due nudges — all via `pg_net` to `supabase/functions/send-push/` (new edge function; looks up the recipient's settings/tokens with the service role key, calls the Expo Push API, gates nudge/commonality on `push_nudges`/`push_updates`). `npx tsc --noEmit` clean, `npm test -- --ci` 52/52, web bundle clean. **Blocked on two human steps, neither available in any sandbox so far:** 2A's `eas init` (no EAS project id yet ⇒ `registerForPushTokenAsync` still fails closed, `push_tokens` stays empty regardless of the rest), and deploying the edge function + setting two Vault secrets (`edge_function_base_url`/`edge_function_service_key`) against a live Supabase project — see CLAUDE.md "Push notifications (server-driven)" for the exact commands. |
 | 2C | Analytics + crash reporting | 🟡 | `src/lib/analytics.ts` (PostHog) + `src/lib/sentry.ts` (Sentry), both `EXPO_PUBLIC_*`-gated no-ops when unset; `initSentry()` at startup, `ErrorBoundary` → `captureException`; events tracked: `connect_made` (nfc/search/sms, `useStore.ts`), `nudge_acted_on` (`respondToNudge`), `data_pull_connected` (`connectDataPull`), `onboarding_completed` (`app/onboarding/index.tsx`). `npx tsc --noEmit` clean, `npm test -- --ci` 52/52, web bundle clean. **Blocked on a human:** no PostHog/Sentry account in any sandbox so far to verify events actually arrive — see "Analytics + crash reporting (optional)" in CLAUDE.md for setup. |
 | 3A | Data-pull OAuth base + Spotify/Letterboxd | 🟡 | OAuth/token infra `src/data/oauth/` (`authorizationCode.ts` — Authorization Code + PKCE, provider-agnostic; `pkce.ts`; `tokenStore.ts`) + `src/lib/secureStore.ts` (Keychain/Keystore, AsyncStorage fallback on web); `src/data/adapters/letterboxd.ts` (real, public RSS, no keys needed) + `src/data/adapters/spotify.ts` (real OAuth, needs `EXPO_PUBLIC_SPOTIFY_CLIENT_ID`); `runDataPull` (`datapull.ts`) routes to a real adapter when usable, else `simulatePull` — same `PulledData` shape, engine/UI unchanged; `app/connect.tsx` awaits the (now-async end to end) pull and surfaces adapter errors inline. `npx tsc --noEmit` clean, `npm test -- --ci` 52/52 passing, `EXPO_OFFLINE=1 CI=1 npx expo export --platform web` bundles clean. **Blocked on a human:** no live Spotify developer account/Client ID in any sandbox so far to verify the OAuth round-trip end to end (same "code done, needs live credentials" shape as 1C/2A/2B/2C) — see CLAUDE.md's "Spotify OAuth needs a redirect URI" gotcha for the one-time setup. |
-| 3B | Remaining data-pull adapters | 🟡 | Strava ✅ (`src/data/adapters/strava.ts`, real OAuth, needs `EXPO_PUBLIC_STRAVA_CLIENT_ID`/`_SECRET`); Goodreads ✅ (`src/data/adapters/goodreads.ts`, real public-shelf-RSS, no keys needed); Bandsintown/Polarsteps/LinkedIn ⬜ — can reuse `src/data/oauth/` or a public-profile-feed approach like Letterboxd/Goodreads |
+| 3B | Remaining data-pull adapters | ✅ | Strava ✅ (`src/data/adapters/strava.ts`, real OAuth, needs `EXPO_PUBLIC_STRAVA_CLIENT_ID`/`_SECRET`); Goodreads ✅ (`src/data/adapters/goodreads.ts`, real public-shelf-RSS, no keys needed); Polarsteps ✅ (`src/data/adapters/polarsteps.ts`, real public-profile JSON, no keys needed); Bandsintown/LinkedIn simulated-only by necessity — Bandsintown has no fan-data API, keys are artist/approved-partner only, fan profiles are login-only; LinkedIn's title/company need a partner-approved product |
 | 3C | Partiful + real mutual graph | ✅ | mutual graph ✅ (`src/engine/social.ts`); Partiful ✅ — `event` facet in `src/engine/commonality.ts`, `PulledData.partiful`/`HandleSource`/`DataPullSource`, simulated-only pull (no self-serve Partiful API; privacy-gated attended-event list) same shape as Bandsintown/Polarsteps/LinkedIn |
 | 4A | App Store readiness | ✅ | `PRIVACY.md` + in-app link (Settings → Privacy), `docs/app-store/data-disclosures.md` (App Privacy nutrition-label mapping, clarifies no Contacts access), `docs/app-store/listing-copy.md`, `docs/app-store/screenshots/` (5 real captures at 1320×2868, README flags final recapture needs Xcode Simulator), redesigned app icon/splash/Android-adaptive-icon/favicon (previous assets were an unbranded icon-template placeholder), `app.json`'s `ios.config.usesNonExemptEncryption: false`. NFC usage string was already present; notifications need none. `npx tsc --noEmit` clean, `npm test -- --ci` 56/56, web bundle clean. Manual App Store submission checklist in the PR description. |
 | 4B | Remaining V2 + Android | 🟡 | not-interested ✅ & where-you-met ✅; crush ✅ (`toggleCrush`, `crushes` table + `toggle_crush` RPC in `supabase/migrations/0005_crush.sql`, `crush_match` push — code-complete, needs a live project + two real accounts to verify the mutual-match round trip); Android ⬜ — no Android SDK/emulator/`adb` in any sandbox so far |
@@ -268,7 +297,7 @@ the OAuth round-trip + top-artists pull on a real device. Once done, flip this
 row to ✅.
 ```
 
-### 3B — Remaining data-pull adapters  🟡  *(parallel-safe — OAuth base already ✅; Strava + Goodreads done — do next)*
+### 3B — Remaining data-pull adapters  ✅  *(Strava + Goodreads + Polarsteps done; Bandsintown/LinkedIn not feasible without partner approval — revisit only if that changes)*
 ```
 Branch off main. Read CLAUDE.md + ROADMAP.md's 3B row. Goal: add ONE real
 data-pull adapter — [Bandsintown | Polarsteps | LinkedIn]. Same PulledData
@@ -305,9 +334,9 @@ far; 2B additionally needs 2A's `eas init` finished first. 3B's Goodreads
 adapter is the exception — it's real and needs zero setup, so it's already
 verifiable today. **3C** (Partiful commonality source + mutual graph) and
 **4A** (App Store prep) are now done too — both were real/done and needed
-zero human setup. What's left remotely-completable: finish **3B**
-(Bandsintown/Polarsteps/LinkedIn — check each provider's current API
-availability first, see 3B's kickoff prompt). Finish with **4B**'s Android
+zero human setup. **3B** is done as far as remote work can take it (Polarsteps added;
+Bandsintown/LinkedIn stay simulated — no API a consumer app can get without
+partner approval). Finish with **4B**'s Android
 build/QA pass, which needs an Android SDK/emulator/device — none available in
 any sandbox so far either. Do shared-core items in sequence; fan out the
 parallel-safe ones as convenient.

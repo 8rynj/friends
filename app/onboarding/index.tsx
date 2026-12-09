@@ -39,7 +39,7 @@ const HANDLE_OPTIONS: HandleSource[] = [
   'linkedin', 'goodreads', 'snapchat', 'bandsintown', 'partiful',
 ];
 // Real, no-auth username pulls you can run right here in onboarding.
-const PULL_SOURCES: DataPullSource[] = ['letterboxd', 'goodreads'];
+const PULL_SOURCES: DataPullSource[] = ['letterboxd', 'goodreads', 'polarsteps'];
 const TOTAL_STEPS = 4;
 
 export default function OnboardingScreen() {
@@ -82,7 +82,7 @@ export default function OnboardingScreen() {
   const toggleHandle = (s: HandleSource) =>
     setHandles((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
 
-  // Real username-based data pulls (Letterboxd / Goodreads) — run right here so
+  // Real username-based data pulls (Letterboxd / Goodreads / Polarsteps) — run right here so
   // onboarding can scrape and auto-match immediately. On success, ensure the
   // handle is selected so finish() persists the pulled value (connectDataPull
   // has already written pulled data + dataPulled onto the store's user).
@@ -272,8 +272,8 @@ export default function OnboardingScreen() {
                 share your handles.
               </Text>
 
-              {/* Every integration, connectable right here. Letterboxd/Goodreads
-                  are real public-username pulls; the rest connect with one tap
+              {/* Every integration, connectable right here. Letterboxd/Goodreads/
+                  Polarsteps are real public-username pulls; the rest connect with one tap
                   (Spotify/Strava real when keyed, others simulated). */}
               <View style={{ gap: spacing.sm, marginTop: 4 }}>
                 {DATA_PULL_SOURCES.map((s) => {

@@ -83,8 +83,9 @@ src/
   components/             collage design-system primitives + UI (barrel: index.ts)
   data/                   types.ts, mock.ts, catalog.ts (hobbies/bucket/cert lists), datapull.ts,
                           repository.ts (Supabase repository behind the store)
-    adapters/             Real per-platform data-pull adapters: letterboxd.ts (public RSS,
-                          no auth), spotify.ts (OAuth via oauth/), strava.ts (OAuth via oauth/)
+    adapters/             Real per-platform data-pull adapters: letterboxd.ts / goodreads.ts
+                          (public RSS, no auth), polarsteps.ts (public profile JSON, no auth),
+                          spotify.ts / strava.ts (OAuth via oauth/)
     oauth/                Reusable OAuth base for adapters: authorizationCode.ts (Authorization
                           Code + PKCE flow), pkce.ts (verifier/challenge), tokenStore.ts
                           (per-source token persistence on secureStore.ts)
@@ -188,13 +189,19 @@ server/
 - **Data pull (`src/data/datapull.ts`, `src/data/adapters/`, `src/data/oauth/`)**
   — `runDataPull(source, input)` is what screens call; it routes to a real
   adapter when one exists and is usable, else falls back to `simulatePull`
-  (still the only path for Bandsintown/Polarsteps/LinkedIn).
+  (still the only path for Bandsintown/LinkedIn — neither offers member data
+  without partner approval; see ROADMAP 3B).
   Letterboxd (`adapters/letterboxd.ts`) reads a member's public RSS diary feed
   — no auth, since Letterboxd's real API is by-application-only. Goodreads
   (`adapters/goodreads.ts`) is the same shape — Amazon closed the Goodreads
   Developer API to new applicants in 2020, so it reads a member's public
   `currently-reading`/`read` shelf RSS feeds (keyed by the numeric user id in
-  their profile URL) instead of calling an API. Spotify
+  their profile URL) instead of calling an API. Polarsteps
+  (`adapters/polarsteps.ts`) has no developer API either; it reads
+  `api.polarsteps.com/users/byusername/<username>` — the endpoint
+  polarsteps.com itself uses — which needs no auth for public trips but
+  404s without a `Polarsteps-Api-Version` header (`POLARSTEPS_API_VERSION`).
+  Spotify
   (`adapters/spotify.ts`) and Strava (`adapters/strava.ts`) both run a real
   Authorization Code OAuth flow on the reusable base in `src/data/oauth/`:
   `authorizationCode.ts` opens the provider's consent screen via
@@ -217,10 +224,11 @@ server/
   cancelled, profile private/empty, ...) rather than silently substituting
   simulated data under the user's real identity — `connectDataPull`
   (`useStore.ts`) surfaces it to `app/connect.tsx` instead of writing
-  anything to the profile. The OAuth base is provider-agnostic — the
-  remaining adapters (ROADMAP 3B: Bandsintown/Polarsteps/LinkedIn) reuse
-  `oauth/` rather than hand-rolling their own token-exchange/refresh, unless
-  (like Letterboxd/Goodreads) a public-profile feed turns out to fit better.
+  anything to the profile. The OAuth base is provider-agnostic — any future
+  adapter should reuse `oauth/` rather than hand-rolling its own
+  token-exchange/refresh, unless (like Letterboxd/Goodreads/Polarsteps) a
+  public-profile feed fits better. Adapter tests live in
+  `src/data/__tests__/` and mock `globalThis.fetch`.
 - **Catalog (`src/data/catalog.ts`)** holds the curated, de-duplicated hobby /
   bucket-list / certification lists + item→section lookups. Don't re-paste these;
   edit the file.
@@ -463,6 +471,13 @@ pushes for anything due.
   everywhere else so bump degrades to an in-app "NFC isn't available here"
   message instead of throwing. iOS also needs a paid Apple Developer account
   for the Core NFC entitlement to actually work on-device.
+- **Free Apple ID (Personal Team) can't sign the normal iOS build.** It
+  can't hold the NFC Tag Reading or Push Notifications capabilities. For a
+  local on-device test, run `npm run ios:device:free`. It sets
+  `KNOWABLE_FREE_SIGNING=1`, which makes `app.config.js` drop the NFC plugin
+  and strip `aps-environment`. NFC bump then shows "unavailable" and remote
+  push stays off. Never use it for EAS/TestFlight builds. Expo Go isn't an
+  option on iPhone either, because App Store Expo Go only runs the newest SDK.
 - **Yoga ≠ web layout:** the marquee single-line fix measures width off-screen
   and renders fixed-width copies because `alignSelf`/`numberOfLines` shrink-wrap
   differently than on web. Watch for similar web-vs-native layout gaps.
@@ -475,6 +490,10 @@ pushes for anything due.
   `knowable://spotify-auth-callback` as a Redirect URI in the Spotify
   Developer Dashboard for the app behind `EXPO_PUBLIC_SPOTIFY_CLIENT_ID`, or
   the consent screen will redirect back to a URI Spotify rejects.
+- **Polarsteps pulls 404 for every username?** The undocumented API rejects
+  requests whose `Polarsteps-Api-Version` header it no longer supports. Check
+  what polarsteps.com's own requests send (browser devtools → Network) and
+  bump `POLARSTEPS_API_VERSION` in `src/data/adapters/polarsteps.ts`.
 - **Strava OAuth needs both a Client ID and Secret, and a callback domain.**
   Strava's `/oauth/token` has no PKCE-only path (see the "Data pull"
   architecture note), so `EXPO_PUBLIC_STRAVA_CLIENT_SECRET` is required
@@ -488,14 +507,23 @@ pushes for anything due.
   `main` (fetch first — check `git log HEAD..origin/main` is empty, not just
   `origin/main..HEAD`) and open one PR per change into `main`; CI must be green
   before merging.
+- **Always branch from `main`, never from whatever is checked out.** A fresh
+  clone or session may land on another branch (GitHub's default was once an
+  old June scaffold branch). Before your first edit, run
+  `git fetch origin && git switch -c <new-branch> origin/main`.
+- If this file mentions `claude/react-native-app-build-swtzi8` or "PR #1", you
+  are reading a stale copy from an old branch: switch to `main` and re-read it.
+- One branch per PR. Delete the branch once its PR is merged or abandoned;
+  don't reuse old branches for new work.
 - Commit + push when a unit of work is done and verified. Keep sessions scoped to
   one milestone; start a fresh session for the next (the repo is the context).
 
 ## Not built yet
 
-Most live data-pull integrations are still simulated in `src/data/datapull.ts`
-— Bandsintown, Polarsteps, LinkedIn have no real adapter yet. Letterboxd,
-Goodreads, Spotify, and Strava are real (see the "Data pull" architecture
+Bandsintown, LinkedIn and Partiful data pulls are still simulated in
+`src/data/datapull.ts` — none of them offers member data to a consumer app
+without partner approval (see ROADMAP 3B/3C). Letterboxd, Goodreads,
+Polarsteps, Spotify, and Strava are real (see the "Data pull" architecture
 note above); types were already shaped to accommodate the rest. (Multi-user
 accounts, owner-scoped `auth.uid()` RLS, and connection *creation* against the
 real directory — NFC bump, Search send/accept, SMS-invite claim — are all
