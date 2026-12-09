@@ -56,6 +56,7 @@ export default function RootLayout() {
   });
   const router = useRouter();
   const hasHydrated = useStore((s) => s.hasHydrated);
+  const onboarded = useStore((s) => s.onboarded);
   const completeProfile = useStore((s) => s.completeProfile);
   const pushNudges = useStore((s) => s.settings.pushNudges);
   const pushUpdates = useStore((s) => s.settings.pushUpdates);
@@ -155,8 +156,17 @@ export default function RootLayout() {
     if (authStatus === 'signedIn' && inAuthGroup) {
       const dest = typeof redirect === 'string' && redirect ? redirect : '/(tabs)';
       router.replace(dest);
+      return;
     }
-  }, [ready, authStatus, segments, pathname, redirect, router]);
+    // A brand-new account's profiles row is the stub handle_new_user() makes
+    // (no name), so the remote hydrate in startSupabaseSync sets
+    // onboarded=false. Send that user through onboarding once, instead of
+    // dropping them on an empty Home with no way in except "Continue setup".
+    // The claim preview stays reachable so an invite link still lands.
+    if (authStatus === 'signedIn' && !onboarded && segments[0] !== 'onboarding' && !isPublicPreview) {
+      router.replace('/onboarding');
+    }
+  }, [ready, authStatus, onboarded, segments, pathname, redirect, router]);
 
   if (!ready) return null;
 
