@@ -36,7 +36,7 @@ import {
   Pill,
 } from '../../src/components';
 import { cardBackgrounds, colors, palette, spacing, textOn, tiltFor, type } from '../../src/theme';
-import { connections as mockConnections, currentUser, directory, handleMeta } from '../../src/data/mock';
+import { connections as mockConnections, seedUser, directory, handleMeta } from '../../src/data/mock';
 import { computeCommonalities } from '../../src/engine/commonality';
 import { normalizePhone } from '../../src/lib/phone';
 import { isSupabaseConfigured } from '../../src/lib/supabase';
@@ -227,7 +227,7 @@ export default function ClaimScreen() {
   }
 
   const { user } = inviter;
-  const teaser = computeCommonalities(currentUser, user, 3);
+  const teaser = computeCommonalities(seedUser, user, 3);
 
   const onRequestConnect = async () => {
     if (authStatus !== 'signedIn') {

@@ -62,6 +62,7 @@
     "submit:ios": "eas submit --platform ios --profile production",
     "build:ios:dev-client": "eas build --platform ios --profile development",
     "build:android:preview": "eas build --platform android --profile preview",
+    "build:android:demo": "eas build --platform android --profile demo",
     "check:supabase": "tsx scripts/check-supabase.ts",
     "ios:device:free": "KNOWABLE_FREE_SIGNING=1 expo prebuild -p ios --clean && KNOWABLE_FREE_SIGNING=1 expo run:ios --device"
   },

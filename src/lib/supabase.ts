@@ -15,9 +15,11 @@ import { AppState } from 'react-native';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getBackendMode } from './backendMode';
+import { isDemoBuild } from './demoMode';
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+// A demo build stays on mock data even if its EAS environment has Supabase vars.
+const supabaseUrl = isDemoBuild ? undefined : process.env.EXPO_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = isDemoBuild ? undefined : process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 export const isSupabaseConfigured = !!supabaseUrl && !!supabaseAnonKey;
 
