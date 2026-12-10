@@ -144,9 +144,17 @@ export default function RootLayout() {
   const onDarkBackground = segments[0] === 'onboarding' || segments[0] === 'auth';
 
   useEffect(() => {
-    if (!ready || authStatus === 'unconfigured') return;
+    if (!ready) return;
     const inAuthGroup = segments[0] === 'auth';
     const isPublicPreview = segments[0] === 'claim';
+    if (authStatus === 'unconfigured') {
+      // No Supabase: no auth gate. A demo build seeds a blank profile
+      // (onboarded=false), so start it in onboarding.
+      if (!onboarded && segments[0] !== 'onboarding' && !isPublicPreview) {
+        router.replace('/onboarding');
+      }
+      return;
+    }
     if (authStatus === 'signedOut') {
       if (!inAuthGroup && !isPublicPreview) {
         router.replace(`/auth/phone?redirect=${encodeURIComponent(pathname)}`);

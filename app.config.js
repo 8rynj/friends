@@ -36,6 +36,8 @@ const FREE_SIGNING = process.env.KNOWABLE_FREE_SIGNING === '1';
 function assertLiveBackendForEasRelease(env = process.env) {
   if (env.EAS_BUILD !== 'true') return;
   if (env.EAS_BUILD_PROFILE === 'development') return;
+  // Demo builds are mock-only on purpose (src/lib/demoMode.ts).
+  if (env.EXPO_PUBLIC_KNOWABLE_DEMO === '1') return;
   const missing = ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY'].filter(
     (name) => !env[name] || !env[name].trim(),
   );

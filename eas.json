@@ -27,6 +27,13 @@
         "buildType": "apk"
       }
     },
+    "demo": {
+      "extends": "preview",
+      "channel": "demo",
+      "env": {
+        "EXPO_PUBLIC_KNOWABLE_DEMO": "1"
+      }
+    },
     "production": {
       "distribution": "store",
       "environment": "production",

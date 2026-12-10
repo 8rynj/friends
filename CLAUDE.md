@@ -439,6 +439,14 @@ npx eas-cli env:set --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value <anon key> --en
 npm run build:android:preview          # first run: let EAS generate the Android keystore
 ```
 
+**Demo APK (mock data, no sign-in):** `npm run build:android:demo` (eas.json
+`demo` profile = `preview` + `EXPO_PUBLIC_KNOWABLE_DEMO=1`, see
+`src/lib/demoMode.ts`). It needs no Supabase vars and ignores them if present.
+It seeds a blank profile with `onboarded=false`, so whoever installs it
+onboards as themselves and then sees the mock connections. Normal mock dev
+builds still open as the seeded dev profile. Nothing syncs, so two demo
+installs can't connect to each other.
+
 Android differences from iOS: NFC needs no paid entitlement, so bump is live
 if the phone has NFC. Remote push stays off until Firebase (FCM) credentials
 are added to the EAS project. `registerForPushTokenAsync` fails closed, and

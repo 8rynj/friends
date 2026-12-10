@@ -5,6 +5,7 @@
  * these profiles by src/engine/commonality.ts.
  */
 import { palette } from '../theme/colors';
+import { isDemoBuild } from '../lib/demoMode';
 import { Connection, HandleSource, Nudge, User } from './types';
 
 /** The signed-in user. */
@@ -42,6 +43,25 @@ export const currentUser: User = {
   },
   profileCompletion: 92,
 };
+
+/** Blank profile for demo builds: the person who installs it onboards as themselves. */
+export const demoUser: User = {
+  id: 'me',
+  name: '',
+  avatarColor: palette.orange,
+  interests: [],
+  hobbies: [],
+  topHobbies: [],
+  bucketList: [],
+  certifications: [],
+  travel: [],
+  lifeExperiences: [],
+  handles: [],
+  profileCompletion: 0,
+};
+
+/** Who the store seeds as "me": the demo build's blank profile, else the dev profile. */
+export const seedUser: User = isDemoBuild ? demoUser : currentUser;
 
 /** The 18 V1 handle-sharing platforms, with display labels and tint colors. */
 export const handleMeta: Record<

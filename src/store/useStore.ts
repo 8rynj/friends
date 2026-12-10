@@ -26,7 +26,7 @@ import {
 } from '../data/types';
 import {
   connections as mockConnections,
-  currentUser,
+  seedUser,
   directory,
   incomingRequestsSeed,
   mockMutualCrushes,
@@ -38,6 +38,7 @@ import { runDataPull, DataPullInput } from '../data/datapull';
 import { generateEventNudges } from '../engine/nudges';
 import { palette } from '../theme/colors';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { isDemoBuild } from '../lib/demoMode';
 import { trackEvent } from '../lib/analytics';
 import * as repository from '../data/repository';
 
@@ -236,11 +237,13 @@ export const useStore = create<AppState>()(
   persist(
     (set, get) => ({
       hasHydrated: false,
-      onboarded: true, // seeded user exists; onboarding edits the same profile
-      user: currentUser,
+      // Seeded dev user exists, so onboarding edits the same profile. A demo
+      // build seeds a blank profile and starts in onboarding instead.
+      onboarded: !isDemoBuild,
+      user: seedUser,
       connections: mockConnections,
       // Seed time nudges + generated event nudges (new shared commonalities).
-      nudges: [...mockNudges, ...generateEventNudges(currentUser, mockConnections)],
+      nudges: [...mockNudges, ...generateEventNudges(seedUser, mockConnections)],
       outgoingRequests: [],
       incomingRequests: incomingRequestsSeed,
       pendingConnections: [],
@@ -649,15 +652,15 @@ export const useStore = create<AppState>()(
 
       resetApp: () =>
         set({
-          user: currentUser,
+          user: seedUser,
           connections: mockConnections,
-          nudges: [...mockNudges, ...generateEventNudges(currentUser, mockConnections)],
+          nudges: [...mockNudges, ...generateEventNudges(seedUser, mockConnections)],
           outgoingRequests: [],
           incomingRequests: incomingRequestsSeed,
           pendingConnections: [],
           settings: DEFAULT_SETTINGS,
           pushToken: null,
-          onboarded: true,
+          onboarded: !isDemoBuild,
         }),
 
       setPushToken: (token) => set({ pushToken: token }),

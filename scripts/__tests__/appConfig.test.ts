@@ -22,6 +22,19 @@ describe('assertLiveBackendForEasRelease', () => {
     ).not.toThrow();
   });
 
+  it('allows the demo profile, which is mock-only on purpose', () => {
+    expect(() =>
+      assertLiveBackendForEasRelease({
+        EAS_BUILD: 'true',
+        EAS_BUILD_PROFILE: 'demo',
+        EXPO_PUBLIC_KNOWABLE_DEMO: '1',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertLiveBackendForEasRelease({ EAS_BUILD: 'true', EAS_BUILD_PROFILE: 'demo' }),
+    ).toThrow();
+  });
+
   it('fails preview and production builds without Supabase vars', () => {
     for (const profile of ['preview', 'production']) {
       expect(() =>
