@@ -95,7 +95,7 @@ export default function PhoneScreen() {
             <Text style={[type.body, { color: palette.orange }]}>{error}</Text>
           ) : (
             <Text style={[type.label, { color: colors.textMutedOnDark }]}>
-              Include your country code, e.g. +1 555 123 4567
+              Outside the US, start with your country code, e.g. +44
             </Text>
           )}
         </View>
