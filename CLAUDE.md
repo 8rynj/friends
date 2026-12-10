@@ -418,6 +418,34 @@ npm run build:ios:preview        # eas build --platform ios --profile preview
 the cloud equivalent of `npx expo run:ios --device` — use it for the NFC
 on-device dev-client build instead of a local Xcode build.
 
+## Android preview APK (sideload, no Play Store)
+
+The `preview` profile builds a standalone release APK (`buildType: apk`,
+internal distribution) that anyone can install from the EAS link. It bundles
+its JS, so it doesn't need Metro or a dev machine running. It has no Play
+Store, no Google Developer account, and no device registration.
+
+**`.env.local` never reaches EAS** (it's gitignored, and EAS uploads what git
+would). The Supabase vars must live in the EAS `preview` environment
+(`eas.json` pins each profile to its environment). `app.config.js` fails any
+non-development EAS build that is missing them, so a mock-data APK can't ship
+by accident.
+
+```bash
+npx eas-cli login
+npx eas-cli init                       # once; writes extra.eas.projectId into app.json
+npx eas-cli env:set --name EXPO_PUBLIC_SUPABASE_URL --value <url> --environment preview --visibility plaintext
+npx eas-cli env:set --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value <anon key> --environment preview --visibility plaintext
+npm run build:android:preview          # first run: let EAS generate the Android keystore
+```
+
+Android differences from iOS: NFC needs no paid entitlement, so bump is live
+if the phone has NFC. Remote push stays off until Firebase (FCM) credentials
+are added to the EAS project. `registerForPushTokenAsync` fails closed, and
+local nudge reminders still work. `DevBackendBadge` is hidden in release
+builds. In a live build the tell is that the app opens on phone sign-in, while
+a mock build skips straight to onboarding.
+
 ## Push notifications (server-driven)
 
 The client side (registration, Settings gate, deep links) and the schema/
