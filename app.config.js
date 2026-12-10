@@ -24,6 +24,29 @@ const { withEntitlementsPlist } = require('expo/config-plugins');
 
 const FREE_SIGNING = process.env.KNOWABLE_FREE_SIGNING === '1';
 
+/**
+ * Release builds on EAS must point at live Supabase. `.env.local` is
+ * gitignored, so EAS never uploads it: without the vars set as EAS
+ * environment variables (`eas env:set ... --environment preview`), a cloud
+ * build silently bundles mock data and skips sign-in. EAS_BUILD /
+ * EAS_BUILD_PROFILE only exist on the EAS worker (not when eas-cli reads this
+ * file locally), so this fails the cloud build early, before any APK/IPA
+ * exists, and never affects local dev, CI, or dev-client builds.
+ */
+function assertLiveBackendForEasRelease(env = process.env) {
+  if (env.EAS_BUILD !== 'true') return;
+  if (env.EAS_BUILD_PROFILE === 'development') return;
+  const missing = ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY'].filter(
+    (name) => !env[name] || !env[name].trim(),
+  );
+  if (missing.length === 0) return;
+  throw new Error(
+    `EAS "${env.EAS_BUILD_PROFILE}" build is missing ${missing.join(' and ')}, so it would ship on mock data. ` +
+      'Set them for this profile\'s EAS environment, e.g. ' +
+      '`npx eas-cli env:set --name EXPO_PUBLIC_SUPABASE_URL --value <url> --environment preview --visibility plaintext`, then rebuild.',
+  );
+}
+
 const STRIPPED_ENTITLEMENTS = [
   'aps-environment',
   'com.apple.developer.nfc.readersession.formats',
@@ -39,6 +62,7 @@ function withoutPaidEntitlements(config) {
 }
 
 module.exports = ({ config }) => {
+  assertLiveBackendForEasRelease();
   if (!FREE_SIGNING) return config;
   const plugins = (config.plugins ?? []).filter(
     (p) => (Array.isArray(p) ? p[0] : p) !== 'react-native-nfc-manager',
@@ -48,3 +72,5 @@ module.exports = ({ config }) => {
   // after expo-notifications has added aps-environment.
   return { ...config, plugins: [withoutPaidEntitlements, ...plugins] };
 };
+
+module.exports.assertLiveBackendForEasRelease = assertLiveBackendForEasRelease;
