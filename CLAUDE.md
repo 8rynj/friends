@@ -128,7 +128,12 @@ server/
   connection type (friend/professional/acquaintance/romantic).
 - **Store (`src/store/useStore.ts`)** seeds from `src/data/mock.ts`, persists a
   subset, and is the backbone backend/auth/NFC will plug into. Bump the persist
-  `name` version when the persisted shape changes (currently `knowable-store-v9`).
+  `name` version when the persisted shape changes (currently `knowable-store-v9`,
+  or `knowable-store-v9-live` in a live build so cached demo data never shows
+  up as real). **A live build (Supabase configured) never shows sample data:**
+  `seedState()` starts it empty, `syncStatus` tracks the first remote hydrate
+  (a failure shows a retry on Home, never stale or sample people), sign-out
+  resets to empty, and the icebreaker/claim screens skip their mock fallbacks.
   Auth session state lives separately in `src/store/useAuthStore.ts` (mirrors
   Supabase's session, not app/profile data).
 - **Private notes are private — a hard rule.** `Connection.notes` belongs only
@@ -189,6 +194,9 @@ server/
 - **Data pull (`src/data/datapull.ts`, `src/data/adapters/`, `src/data/oauth/`)**
   — `runDataPull(source, input)` is what screens call; it routes to a real
   adapter when one exists and is usable, else falls back to `simulatePull`
+  **in the demo build only**: a live build throws `DataPullUnavailableError`
+  and screens list `availableDataPullSources()`, so canned data can never
+  land on a real profile and show up as a shared interest
   (still the only path for Bandsintown/LinkedIn — neither offers member data
   without partner approval; see ROADMAP 3B).
   Letterboxd (`adapters/letterboxd.ts`) reads a member's public RSS diary feed

@@ -19,6 +19,7 @@ import { savePushTokenRemote } from '../src/data/repository';
 import { Settings, stopSupabaseSync, useStore } from '../src/store/useStore';
 import { requestNudgePermissions } from '../src/engine/notifications';
 import { useAuthStore } from '../src/store/useAuthStore';
+import { isSupabaseConfigured } from '../src/lib/supabase';
 
 const CADENCES: NudgeCadence[] = ['weekly', 'monthly', 'quarterly', 'never'];
 
@@ -59,7 +60,7 @@ export default function SettingsScreen() {
     // signed-out device keeps a live push_tokens row and could still receive
     // pushes meant for this account until some other device overwrites it.
     if (pushToken) await savePushTokenRemote(user.id, null, pushToken);
-    // Stop syncing before wiping local state back to the mock seed — otherwise
+    // Stop syncing before wiping local state back to the seed — otherwise
     // the reset would read as real deletes (e.g. pending invites) and push
     // them to Supabase before the session even finishes clearing.
     stopSupabaseSync();
@@ -74,10 +75,16 @@ export default function SettingsScreen() {
       signOut();
       return;
     }
-    Alert.alert('Sign out?', 'This clears your connections and settings back to the demo state.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: signOut },
-    ]);
+    Alert.alert(
+      'Sign out?',
+      isSupabaseConfigured
+        ? 'Your connections stay in your account. Sign back in with your phone number to see them.'
+        : 'This clears your connections and settings back to the demo state.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: signOut },
+      ],
+    );
   };
 
   return (

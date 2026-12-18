@@ -57,6 +57,7 @@ export default function RootLayout() {
   const router = useRouter();
   const hasHydrated = useStore((s) => s.hasHydrated);
   const onboarded = useStore((s) => s.onboarded);
+  const syncStatus = useStore((s) => s.syncStatus);
   const completeProfile = useStore((s) => s.completeProfile);
   const pushNudges = useStore((s) => s.settings.pushNudges);
   const pushUpdates = useStore((s) => s.settings.pushUpdates);
@@ -163,10 +164,19 @@ export default function RootLayout() {
     // onboarded=false. Send that user through onboarding once, instead of
     // dropping them on an empty Home with no way in except "Continue setup".
     // The claim preview stays reachable so an invite link still lands.
-    if (authStatus === 'signedIn' && !onboarded && segments[0] !== 'onboarding' && !isPublicPreview) {
+    // Wait for the hydrate: a live build's local seed is a blank placeholder
+    // (onboarded=false), so deciding before it lands would send a returning
+    // user back through onboarding.
+    if (
+      authStatus === 'signedIn' &&
+      syncStatus === 'ready' &&
+      !onboarded &&
+      segments[0] !== 'onboarding' &&
+      !isPublicPreview
+    ) {
       router.replace('/onboarding');
     }
-  }, [ready, authStatus, onboarded, segments, pathname, redirect, router]);
+  }, [ready, authStatus, syncStatus, onboarded, segments, pathname, redirect, router]);
 
   if (!ready) return null;
 

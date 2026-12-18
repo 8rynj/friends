@@ -212,7 +212,8 @@ export default function ClaimScreen() {
   }
 
   // --- Directory-preview mode: an app member who wants to connect (mock-pool fallback). ---
-  const inviter = findInviter(String(id));
+  // Demo build only: a live build never resolves a link to a sample person.
+  const inviter = isSupabaseConfigured ? undefined : findInviter(String(id));
   if (!inviter) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.appBg, alignItems: 'center', justifyContent: 'center', padding: spacing.screen }}>
