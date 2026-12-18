@@ -211,8 +211,14 @@ interface AppState {
   ignoreIncoming: (requestId: string) => Promise<void>;
   /** Look up a scanned NFC tag's or QR code's id against the real directory (confirm-before-connect UI). Null when it's not a real profile. */
   previewCandidate: (candidateId: string) => Promise<CandidatePreview | null>;
-  /** Create the connection from a confirmed in-person bump (NFC tap or QR scan). Returns the connection id. */
+  /** Offline/mock only: create the connection from a confirmed in-person bump (NFC tap or QR scan). Returns the connection id, or undefined in a live build. */
   confirmNfcConnection: (candidate: CandidatePreview, method?: InPersonMethod) => Promise<string | undefined>;
+  /** Live only: a fresh 5-minute code for this user's QR (null offline or on failure). */
+  issueConnectCode: () => Promise<{ code: string; expiresAt: string } | null>;
+  /** Live only: who a scanned timed code belongs to. Null when unknown, expired, or your own. */
+  previewConnectCode: (code: string) => Promise<CandidatePreview | null>;
+  /** Live only: connect with a scanned timed code's owner. Returns the connection id. */
+  redeemConnectCode: (code: string) => Promise<string | undefined>;
   /** Create an SMS invite (pending, 30-day expiry). Returns the pending id. */
   createPendingInvite: (name: string, phone: string) => string;
   /** Claim a pending invite → confirmed connection, tagged with the claimant's verified phone. Returns the connection id. */
@@ -540,21 +546,10 @@ export const useStore = create<AppState>()(
       },
 
       confirmNfcConnection: async (candidate, method = 'nfc') => {
-        if (activeOwnerId) {
-          try {
-            const connectionId = await repository.confirmConnectionRemote(candidate.id, method);
-            const [connection] = await repository.loadConnections(activeOwnerId, connectionId);
-            if (connection) {
-              get().addConnection(connection);
-              get().setCadence(connection.id, get().settings.defaultCadence);
-            }
-            trackEvent('connect_made', { method });
-            return connection?.id ?? connectionId;
-          } catch (error) {
-            console.warn('[supabase] confirmNfcConnection failed', error);
-            return undefined;
-          }
-        }
+        // Live builds can't connect from a bare profile id any more (0007
+        // revoked direct confirm_connection): QR goes through
+        // redeemConnectCode, and NFC bump sends a request (app/add.tsx).
+        if (activeOwnerId) return undefined;
         // Mock pool (offline/unconfigured): reuse the full seeded Connection
         // (previewCandidate only returns a preview-shaped subset) so profile
         // facets (handles/pulled/etc.) still feed the commonality engine on
@@ -565,6 +560,38 @@ export const useStore = create<AppState>()(
         get().setCadence(full.id, get().settings.defaultCadence);
         trackEvent('connect_made', { method });
         return full.id;
+      },
+
+      issueConnectCode: async () => {
+        if (!activeOwnerId) return null;
+        try {
+          return await repository.issueConnectCodeRemote();
+        } catch (error) {
+          console.warn('[supabase] issueConnectCode failed', error);
+          return null;
+        }
+      },
+
+      previewConnectCode: async (code) => {
+        if (!activeOwnerId) return null;
+        return repository.previewConnectCodeRemote(code);
+      },
+
+      redeemConnectCode: async (code) => {
+        if (!activeOwnerId) return undefined;
+        try {
+          const connectionId = await repository.redeemConnectCodeRemote(code);
+          const [connection] = await repository.loadConnections(activeOwnerId, connectionId);
+          if (connection) {
+            get().addConnection(connection);
+            get().setCadence(connection.id, get().settings.defaultCadence);
+          }
+          trackEvent('connect_made', { method: 'qr' });
+          return connection?.id ?? connectionId;
+        } catch (error) {
+          console.warn('[supabase] redeemConnectCode failed', error);
+          return undefined;
+        }
       },
 
       createPendingInvite: (name, phone) => {

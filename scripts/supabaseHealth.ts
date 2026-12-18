@@ -120,6 +120,16 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
       },
     ],
   },
+  {
+    // Also revokes direct confirm_connection from clients, which a read-only
+    // anon probe can't see (it was already "permission denied" for anon).
+    migration: '0007_expiring_connect_codes',
+    expect: [
+      { kind: 'table', table: 'connect_codes' },
+      { kind: 'rpc', fn: 'preview_connect_code', args: { p_code: 'zz-health-check' } },
+      { kind: 'rpc', fn: 'redeem_connect_code', args: { p_code: 'zz-health-check' } },
+    ],
+  },
 ];
 
 export type Status = 'pass' | 'fail' | 'warn';

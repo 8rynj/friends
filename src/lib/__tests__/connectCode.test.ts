@@ -1,4 +1,4 @@
-import { CONNECT_PREFIX, encodeConnectCode, parseConnectCode } from '../connectCode';
+import { CONNECT_PREFIX, encodeConnectCode, encodeTimedCode, parseConnectCode, parseScannedCode } from '../connectCode';
 
 describe('connect code', () => {
   it('round-trips a uuid and a mock slug', () => {
@@ -23,5 +23,24 @@ describe('connect code', () => {
     expect(parseConnectCode(`${CONNECT_PREFIX}theo; drop table`)).toBeNull();
     expect(parseConnectCode(`${CONNECT_PREFIX}../admin`)).toBeNull();
     expect(parseConnectCode(`${CONNECT_PREFIX}${'a'.repeat(65)}`)).toBeNull();
+  });
+});
+
+describe('scanned QR', () => {
+  const code = 'ebb2f61c2e3a4c53a612c0ca0ce58915';
+
+  it('reads a timed code and a person code', () => {
+    expect(parseScannedCode(encodeTimedCode(code))).toEqual({ kind: 'timed', code });
+    expect(parseScannedCode(encodeConnectCode('theo'))).toEqual({ kind: 'person', id: 'theo' });
+  });
+
+  it('rejects malformed timed codes instead of reading them as a person', () => {
+    expect(parseScannedCode(`${CONNECT_PREFIX}code:`)).toBeNull();
+    expect(parseScannedCode(`${CONNECT_PREFIX}code:XYZ`)).toBeNull();
+    expect(parseScannedCode(`${CONNECT_PREFIX}code:${code}0`)).toBeNull();
+  });
+
+  it('never treats a timed code as a person id for NFC', () => {
+    expect(parseConnectCode(encodeTimedCode(code))).toBeNull();
   });
 });

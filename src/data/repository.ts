@@ -10,7 +10,8 @@
  * "seed a fresh project from mock data" path anymore: `connections`, `nudges`,
  * and `contact_log` can only be populated by a real counterpart going through
  * `confirm_connection` (RPC, see the migrations), so this repository reads
- * them, and writes only the mutable per-side fields (cadence, type, archived)
+ * them (clients can't call it directly since 0007; it runs inside
+ * accept_request / claim_pending_connection / redeem_connect_code), and writes only the mutable per-side fields (cadence, type, archived)
  * plus outreach/response actions — it never manufactures connections or
  * nudges out of local/mock state.
  *
@@ -579,14 +580,53 @@ export async function getProfilePreview(id: string): Promise<ProfilePreview | nu
   }
 }
 
-/** Creates a connection directly (NFC bump — consent is already established by the physical tap, Spec §5B Method 1). Throws on failure. */
-export async function confirmConnectionRemote(otherId: string, method: 'nfc' | 'qr' | 'search' = 'nfc'): Promise<string> {
+// --- expiring QR codes (0007_expiring_connect_codes.sql) ---------------------
+//
+// Clients can't call `confirm_connection` directly any more: a connection
+// needs something the other person did (accepted a request, sent an SMS
+// invite, or showed a code in the last 5 minutes).
+
+export interface IssuedConnectCode {
+  code: string;
+  /** ISO timestamp the code stops working. */
+  expiresAt: string;
+}
+
+/** A fresh 5-minute code for this user's QR. Showing a new one retires the old one. Throws on failure. */
+export async function issueConnectCodeRemote(): Promise<IssuedConnectCode> {
   if (!supabase) throw new Error('Supabase is not configured');
-  const { data, error } = await supabase.rpc('confirm_connection', {
-    other: otherId,
-    my_shares: [],
-    p_method: method,
-  });
+  const { data, error } = await supabase.rpc('issue_connect_code').single();
+  if (error) throw error;
+  const row = data as { connect_code: string; valid_until: string };
+  return { code: row.connect_code, expiresAt: row.valid_until };
+}
+
+/** Who a scanned code belongs to. Null when it's unknown, expired, or your own. */
+export async function previewConnectCodeRemote(code: string): Promise<ProfilePreview | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('preview_connect_code', { p_code: code }).maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const row = data as { id: string; name: string; avatar_bg: string | null; photo_url: string | null; top_hobbies: string[]; hobbies: string[] };
+    return {
+      id: row.id,
+      name: row.name,
+      avatarColor: row.avatar_bg ?? undefined,
+      photo: row.photo_url ?? undefined,
+      topHobbies: row.top_hobbies ?? [],
+      hobbies: row.hobbies ?? [],
+    };
+  } catch (error) {
+    logSyncError('preview_connect_code', error);
+    return null;
+  }
+}
+
+/** Connects with the code's owner (method 'qr'). Throws when the code has expired or failed. */
+export async function redeemConnectCodeRemote(code: string): Promise<string> {
+  if (!supabase) throw new Error('Supabase is not configured');
+  const { data, error } = await supabase.rpc('redeem_connect_code', { p_code: code, my_shares: [] });
   if (error) throw error;
   return data as string;
 }

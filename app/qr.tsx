@@ -9,10 +9,16 @@
  *
  * Unlike NFC this works iPhone to iPhone (iPhones can't act as an NFC tag for
  * each other) and in the free-signing build, since the camera needs no paid
- * entitlement. The code is a stable profile id, so a screenshot of it keeps
- * working; the copy asks people to show it only to someone they're with.
+ * entitlement.
+ *
+ * In a live build the QR carries an expiring code from `issue_connect_code`
+ * (`knowable:code:<code>`), never the profile id: it lasts 5 minutes, the
+ * screen swaps in a new one before then, and each new one retires the last,
+ * so a screenshot stops working. Scanning one goes `previewConnectCode` →
+ * Connect tap → `redeemConnectCode`. Offline (mock) builds keep the plain
+ * `knowable:<id>` form against the mock pool.
  */
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -22,7 +28,11 @@ import QRCode from 'react-native-qrcode-svg';
 import { Avatar, Button, CollageCard, OutlineText } from '../src/components';
 import { border, colors, palette, spacing, type } from '../src/theme';
 import { CandidatePreview, useStore } from '../src/store/useStore';
-import { encodeConnectCode, parseConnectCode } from '../src/lib/connectCode';
+import { encodeConnectCode, encodeTimedCode, parseScannedCode } from '../src/lib/connectCode';
+import { isSupabaseConfigured } from '../src/lib/supabase';
+
+/** Swap in a fresh code this long before the current one expires. */
+const REFRESH_MARGIN_MS = 15_000;
 
 type Mode = 'show' | 'scan';
 type ScanStatus = 'scanning' | 'checking' | 'confirm' | 'error';
@@ -34,12 +44,45 @@ export default function QrScreen() {
   const connections = useStore((s) => s.connections);
   const previewCandidate = useStore((s) => s.previewCandidate);
   const confirmNfcConnection = useStore((s) => s.confirmNfcConnection);
+  const issueConnectCode = useStore((s) => s.issueConnectCode);
+  const previewConnectCode = useStore((s) => s.previewConnectCode);
+  const redeemConnectCode = useStore((s) => s.redeemConnectCode);
   const [permission, requestPermission] = useCameraPermissions();
 
   const [mode, setMode] = useState<Mode>('show');
   const [status, setStatus] = useState<ScanStatus>('scanning');
   const [found, setFound] = useState<CandidatePreview | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // The timed code a confirmed scan will redeem (live builds only).
+  const [scannedCode, setScannedCode] = useState<string | null>(null);
+
+  // Live "My code": an expiring code, replaced shortly before it runs out.
+  const [issued, setIssued] = useState<{ code: string; expiresAt: string } | null>(null);
+  const [issueFailed, setIssueFailed] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const issuing = useRef(false);
+
+  const issue = async () => {
+    if (issuing.current) return;
+    issuing.current = true;
+    const next = await issueConnectCode();
+    issuing.current = false;
+    setIssued(next);
+    setIssueFailed(!next);
+  };
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || mode !== 'show') return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [mode]);
+
+  const msLeft = issued ? new Date(issued.expiresAt).getTime() - now : 0;
+  useEffect(() => {
+    if (!isSupabaseConfigured || mode !== 'show' || issueFailed) return;
+    if (!issued || msLeft < REFRESH_MARGIN_MS) issue();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, issued, msLeft < REFRESH_MARGIN_MS, issueFailed]);
   // onBarcodeScanned fires many times a second while a code is in frame, so
   // a ref (not state) guards against handling the same code twice.
   const handling = useRef(false);
@@ -53,16 +96,29 @@ export default function QrScreen() {
     if (handling.current) return;
     handling.current = true;
     setStatus('checking');
-    const id = parseConnectCode(data);
-    if (!id) return fail("That isn't a Knowable code.");
-    if (id === myId) return fail("That's your own code. Scan the other person's.");
+    const scanned = parseScannedCode(data);
+    if (!scanned) return fail("That isn't a Knowable code.");
+    if (scanned.kind === 'person' && scanned.id === myId) return fail("That's your own code. Scan the other person's.");
+    // A live build only trusts expiring codes; a bare profile id could be an old screenshot.
+    if (isSupabaseConfigured && scanned.kind === 'person') {
+      return fail('That code is out of date. Ask them to open My code again.');
+    }
+    if (!isSupabaseConfigured && scanned.kind === 'timed') return fail("That code is from the live app, so it won't work here.");
     try {
-      const candidate = await previewCandidate(id);
-      if (!candidate) return fail("We couldn't find that person.");
+      const candidate =
+        scanned.kind === 'timed' ? await previewConnectCode(scanned.code) : await previewCandidate(scanned.id);
+      if (!candidate) {
+        return fail(
+          scanned.kind === 'timed'
+            ? "That code has expired or isn't valid. Ask them to show it again."
+            : "We couldn't find that person.",
+        );
+      }
       if (connections.some((c) => c.id === candidate.id)) {
         return fail(`You're already connected with ${candidate.name.split(' ')[0]}.`);
       }
       if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      setScannedCode(scanned.kind === 'timed' ? scanned.code : null);
       setFound(candidate);
       setStatus('confirm');
     } catch {
@@ -72,6 +128,7 @@ export default function QrScreen() {
 
   const scanAgain = () => {
     setFound(null);
+    setScannedCode(null);
     setErrorMessage(null);
     setStatus('scanning');
     handling.current = false;
@@ -81,11 +138,15 @@ export default function QrScreen() {
   const confirmConnect = async () => {
     if (!found) return;
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    const id = await confirmNfcConnection(found, 'qr');
+    const id = scannedCode ? await redeemConnectCode(scannedCode) : await confirmNfcConnection(found, 'qr');
     if (id) {
       router.replace(`/icebreaker?id=${id}`);
     } else {
-      fail("Couldn't connect right now. Give it another try.");
+      fail(
+        scannedCode
+          ? "Couldn't connect. Their code may have just expired, so ask them to show it again."
+          : "Couldn't connect right now. Give it another try.",
+      );
     }
   };
 
@@ -111,6 +172,44 @@ export default function QrScreen() {
       <Text style={[type.cardTitle, { fontSize: 15, color: mode === key ? palette.offWhite : colors.nearBlack }]}>{label}</Text>
     </Pressable>
   );
+
+  const renderMyCode = () => {
+    const live = isSupabaseConfigured;
+    if (live && issueFailed) {
+      return (
+        <CollageCard background={colors.cream} rotate="-0.4deg" style={{ alignItems: 'center', paddingVertical: 24 }}>
+          <Text style={[type.cardTitle, { color: colors.nearBlack, textAlign: 'center' }]}>Couldn't make your code</Text>
+          <Text style={[type.body, { color: colors.textMutedOnLight, marginTop: 4, textAlign: 'center' }]}>
+            Check your connection and try again.
+          </Text>
+          <Button label="Try again" variant="primary" onPress={() => setIssueFailed(false)} style={{ marginTop: spacing.md }} />
+        </CollageCard>
+      );
+    }
+    const value = live ? (issued ? encodeTimedCode(issued.code) : null) : encodeConnectCode(myId);
+    const secondsLeft = Math.max(0, Math.ceil((msLeft - REFRESH_MARGIN_MS) / 1000));
+    return (
+      <CollageCard background={colors.cream} rotate="-0.5deg" taped style={{ alignItems: 'center', paddingVertical: 24 }}>
+        <View accessible accessibilityLabel="Your Knowable connect code" style={{ width: 236, height: 236, alignItems: 'center', justifyContent: 'center' }}>
+          {value ? (
+            <QRCode value={value} size={220} color={colors.nearBlack} backgroundColor={colors.cream} quietZone={8} />
+          ) : (
+            <Text style={[type.body, { color: colors.textMutedOnLight }]}>Making your code…</Text>
+          )}
+        </View>
+        <Text style={[type.cardTitle, { color: colors.nearBlack, marginTop: spacing.md, textAlign: 'center' }]}>
+          Have them scan this
+        </Text>
+        <Text style={[type.body, { color: colors.textMutedOnLight, marginTop: 4, textAlign: 'center' }]}>
+          {live
+            ? `They open Add a person, then Scan theirs. This code changes every few minutes, so a photo of it stops working.${
+                issued ? ` New code in ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}.` : ''
+              }`
+            : 'They open Add a person, then Scan theirs.'}
+        </Text>
+      </CollageCard>
+    );
+  };
 
   const renderScanner = () => {
     if (!permission) return null; // still asking the OS what it already knows
@@ -198,17 +297,7 @@ export default function QrScreen() {
         </View>
 
         {mode === 'show' ? (
-          <CollageCard background={colors.cream} rotate="-0.5deg" taped style={{ alignItems: 'center', paddingVertical: 24 }}>
-            <View accessible accessibilityLabel="Your Knowable connect code">
-              <QRCode value={encodeConnectCode(myId)} size={220} color={colors.nearBlack} backgroundColor={colors.cream} quietZone={8} />
-            </View>
-            <Text style={[type.cardTitle, { color: colors.nearBlack, marginTop: spacing.md, textAlign: 'center' }]}>
-              Have them scan this
-            </Text>
-            <Text style={[type.body, { color: colors.textMutedOnLight, marginTop: 4, textAlign: 'center' }]}>
-              They open Add a person, then Scan theirs. Anyone who scans it can connect with you, so only show it to someone you're with.
-            </Text>
-          </CollageCard>
+          renderMyCode()
         ) : (
           <>
             {renderScanner()}
