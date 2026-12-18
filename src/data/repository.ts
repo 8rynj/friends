@@ -580,7 +580,7 @@ export async function getProfilePreview(id: string): Promise<ProfilePreview | nu
 }
 
 /** Creates a connection directly (NFC bump — consent is already established by the physical tap, Spec §5B Method 1). Throws on failure. */
-export async function confirmConnectionRemote(otherId: string, method: 'nfc' | 'search' = 'nfc'): Promise<string> {
+export async function confirmConnectionRemote(otherId: string, method: 'nfc' | 'qr' | 'search' = 'nfc'): Promise<string> {
   if (!supabase) throw new Error('Supabase is not configured');
   const { data, error } = await supabase.rpc('confirm_connection', {
     other: otherId,

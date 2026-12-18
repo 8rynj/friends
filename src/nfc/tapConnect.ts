@@ -6,11 +6,12 @@
  * rejection/false on web instead of touching the native module.
  *
  * A Knowable tag carries a single NDEF text record `knowable:<personId>`.
- * There's no backend yet, so the id is resolved against the local
- * `newCandidates` mock pool (src/data/mock.ts) — swap that lookup for a real
- * directory call once bump exchange has a server behind it.
+ * The format is shared with QR bump (src/lib/connectCode.ts). The id resolves
+ * against the real directory when signed in, or the local `newCandidates`
+ * mock pool otherwise (`previewCandidate` in src/store/useStore.ts).
  */
 import { Platform } from 'react-native';
+import { parseConnectCode } from '../lib/connectCode';
 
 type NfcModule = typeof import('react-native-nfc-manager');
 
@@ -28,8 +29,6 @@ if (Platform.OS !== 'web') {
     nfc = null;
   }
 }
-
-const CONNECT_PREFIX = 'knowable:';
 
 let started = false;
 async function ensureStarted() {
@@ -69,7 +68,7 @@ export async function scanForConnectId(): Promise<string | null> {
     const record = tag?.ndefMessage?.[0];
     if (!record) return null;
     const text = nfc.Ndef.text.decodePayload(new Uint8Array(record.payload));
-    return text.startsWith(CONNECT_PREFIX) ? text.slice(CONNECT_PREFIX.length) : null;
+    return parseConnectCode(text);
   } finally {
     nfc.default.cancelTechnologyRequest().catch(() => {});
   }

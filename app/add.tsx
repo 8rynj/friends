@@ -1,6 +1,7 @@
 /**
- * Add a connection — entry chooser for the three connect methods (Spec §5B):
- * NFC bump, Search ("find someone"), and SMS invite ("invite by text").
+ * Add a connection — entry chooser for the connect methods (Spec §5B):
+ * QR code (show yours / scan theirs, app/qr.tsx), NFC bump, Search
+ * ("find someone"), and SMS invite ("invite by text").
  *
  * Bump drives a real NFC scan (src/nfc/tapConnect.ts): tap a tag, confirm
  * the person it identifies, then connect. Needs a dev-client/prebuilt
@@ -96,10 +97,17 @@ export default function AddScreen() {
 
   const methods = [
     {
+      key: 'qr',
+      title: 'Scan a code',
+      blurb: "Show your code or scan theirs. Works on any phone with a camera.",
+      bg: palette.navy,
+      onPress: () => router.push('/qr'),
+    },
+    {
       key: 'bump',
       title: nfcEnabled ? 'Bump to connect' : 'Bump to connect (NFC off)',
       blurb: nfcEnabled ? 'Tap phones with someone nearby (NFC).' : 'Turn NFC on in Settings to bump.',
-      bg: palette.navy,
+      bg: palette.cream,
       disabled: !nfcEnabled,
       onPress: nfcEnabled ? bump : () => router.push('/settings'),
     },

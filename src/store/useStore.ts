@@ -23,6 +23,7 @@ import {
   PendingConnection,
   PulledData,
   User,
+  InPersonMethod,
 } from '../data/types';
 import {
   connections as mockConnections,
@@ -208,10 +209,10 @@ interface AppState {
   acceptIncoming: (requestId: string) => Promise<string | undefined>;
   /** Ignore an incoming request. */
   ignoreIncoming: (requestId: string) => Promise<void>;
-  /** Look up a bumped NFC tag's id against the real directory (confirm-before-connect UI). Null when it's not a real profile. */
+  /** Look up a scanned NFC tag's or QR code's id against the real directory (confirm-before-connect UI). Null when it's not a real profile. */
   previewCandidate: (candidateId: string) => Promise<CandidatePreview | null>;
-  /** Create the connection from a confirmed NFC bump. Returns the connection id. */
-  confirmNfcConnection: (candidate: CandidatePreview) => Promise<string | undefined>;
+  /** Create the connection from a confirmed in-person bump (NFC tap or QR scan). Returns the connection id. */
+  confirmNfcConnection: (candidate: CandidatePreview, method?: InPersonMethod) => Promise<string | undefined>;
   /** Create an SMS invite (pending, 30-day expiry). Returns the pending id. */
   createPendingInvite: (name: string, phone: string) => string;
   /** Claim a pending invite → confirmed connection, tagged with the claimant's verified phone. Returns the connection id. */
@@ -538,16 +539,16 @@ export const useStore = create<AppState>()(
         };
       },
 
-      confirmNfcConnection: async (candidate) => {
+      confirmNfcConnection: async (candidate, method = 'nfc') => {
         if (activeOwnerId) {
           try {
-            const connectionId = await repository.confirmConnectionRemote(candidate.id, 'nfc');
+            const connectionId = await repository.confirmConnectionRemote(candidate.id, method);
             const [connection] = await repository.loadConnections(activeOwnerId, connectionId);
             if (connection) {
               get().addConnection(connection);
               get().setCadence(connection.id, get().settings.defaultCadence);
             }
-            trackEvent('connect_made', { method: 'nfc' });
+            trackEvent('connect_made', { method });
             return connection?.id ?? connectionId;
           } catch (error) {
             console.warn('[supabase] confirmNfcConnection failed', error);
@@ -560,9 +561,9 @@ export const useStore = create<AppState>()(
         // the icebreaker screen.
         const full = newCandidates.find((c) => c.id === candidate.id);
         if (!full) return undefined;
-        get().addConnection(full);
+        get().addConnection({ ...full, method });
         get().setCadence(full.id, get().settings.defaultCadence);
-        trackEvent('connect_made', { method: 'nfc' });
+        trackEvent('connect_made', { method });
         return full.id;
       },
 

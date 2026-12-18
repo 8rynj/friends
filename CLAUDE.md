@@ -1,7 +1,7 @@
 # Knowable — project guide for Claude
 
 Knowable helps people turn good conversations into real friendships: capture a
-connection when you meet (NFC bump / search / SMS invite), surface what you have
+connection when you meet (QR code / NFC bump / search / SMS invite), surface what you have
 in common as icebreakers, and nudge timely follow-up. This repo is the React
 Native (Expo) app. It runs on **mock data by default, no sign-in required** —
 a Supabase-backed data layer and passwordless phone auth can both be enabled
@@ -17,6 +17,9 @@ behind the same store API via env vars, and are no-ops until then — see
   (animations; needs `react-native-worklets`), **expo-haptics**, **expo-font**
 - **react-native-nfc-manager** (NFC bump — real tap-to-connect, `src/nfc/tapConnect.ts`)
   via its Expo config plugin, registered in `app.json` → `plugins`
+- **expo-camera** (QR scan) + **react-native-qrcode-svg** (QR render, on
+  react-native-svg) for QR bump (`app/qr.tsx`); expo-camera's config plugin in
+  `app.json` sets the camera usage string and turns the microphone off
 - **expo-notifications** + **expo-device** for push registration/deep links
   (`src/notifications/`); the backend send function lives in `server/`
   (Node-callable reference) and its live deployed counterpart is a Supabase
@@ -73,7 +76,7 @@ app/                      Expo Router routes
   onboarding/index.tsx    4-step dark-mode onboarding (name → hobbies → top 5 → handles)
   connection/[id].tsx     Connection profile (commonalities, cadence, type, mutuals)
   icebreaker.tsx          Post-bump / post-connect commonalities
-  add.tsx, find.tsx, invite.tsx, claim/[id].tsx   Connect flows (bump/search/SMS/claim)
+  add.tsx, qr.tsx, find.tsx, invite.tsx, claim/[id].tsx   Connect flows (QR/bump/search/SMS/claim)
   connect.tsx             V1.5 data-pull manager (simulated)
   edit/[facet].tsx        Parametrized profile-section editor
   settings.tsx            Settings & privacy
@@ -148,11 +151,21 @@ server/
   every export is `Platform.OS === 'web'`-guarded so the native module is never
   required on web (would crash — RNW has no `NativeModules.NfcManager`). `app/add.tsx`
   gates the whole bump flow on `settings.nfcEnabled`, scans one NDEF tag
-  (`knowable:<personId>` text record), resolves the id against the local
-  `newCandidates` mock pool (no backend yet — swap for a real directory lookup
-  later), then requires an explicit **Connect** tap (mutual confirmation) before
-  `addConnection` → `/icebreaker`. A cancelled/failed scan surfaces inline, never
-  silently no-ops.
+  (`knowable:<personId>` text record), resolves the id through `previewCandidate`
+  (real directory when signed in, `newCandidates` mock pool otherwise), then
+  requires an explicit **Connect** tap before `confirmNfcConnection` →
+  `/icebreaker`. A cancelled/failed scan surfaces inline, never silently no-ops.
+- **QR bump (`app/qr.tsx`)** is the camera version of the same flow, and the
+  one that works iPhone to iPhone (an iPhone can't act as an NFC tag for
+  another iPhone) and in the free-signing build. "My code" renders
+  `knowable:<user.id>` as a QR; "Scan theirs" reads one with expo-camera and
+  runs the same `previewCandidate` → Connect tap → `confirmNfcConnection(candidate, 'qr')`
+  path. Both formats go through `src/lib/connectCode.ts`
+  (`encodeConnectCode`/`parseConnectCode`) — don't hand-parse the prefix.
+  Connections made this way carry `method: 'qr'` (`connections.method` is free
+  text, so no migration). Known gap: the code is the stable profile id, so a
+  screenshot keeps working for anyone; a short-lived server-issued token is the
+  fix if that matters.
 - **Push notifications (`src/notifications/`, `server/sendPush.ts`,
   `supabase/functions/send-push/`, `supabase/migrations/0004_push_notifications.sql`)**
   — the client registers/clears an Expo push token as the Settings
@@ -180,7 +193,7 @@ server/
   `initSentry()` runs at module load in `app/_layout.tsx` (before any render);
   `ErrorBoundary` reports caught render errors via `captureException`. Four
   key product events are tracked at their single source of truth: `connect_made`
-  (`{ method: 'nfc' | 'search' | 'sms' }`, every path in `useStore.ts` that
+  (`{ method: 'nfc' | 'qr' | 'search' | 'sms' }`, every path in `useStore.ts` that
   creates a connection — NFC confirm, search send/accept, SMS claim),
   `nudge_acted_on` (`{ response }`, `respondToNudge`), `data_pull_connected`
   (`{ source }`, `connectDataPull`), and `onboarding_completed`
@@ -503,8 +516,8 @@ pushes for anything due.
   can't hold the NFC Tag Reading or Push Notifications capabilities. For a
   local on-device test, run `npm run ios:device:free`. It sets
   `KNOWABLE_FREE_SIGNING=1`, which makes `app.config.js` drop the NFC plugin
-  and strip `aps-environment`. NFC bump then shows "unavailable" and remote
-  push stays off. Never use it for EAS/TestFlight builds. Expo Go isn't an
+  and strip `aps-environment`. NFC bump then shows "unavailable" (QR bump
+  still works, the camera needs no paid capability) and remote push stays off. Never use it for EAS/TestFlight builds. Expo Go isn't an
   option on iPhone either, because App Store Expo Go only runs the newest SDK.
 - **Yoga ≠ web layout:** the marquee single-line fix measures width off-screen
   and renders fixed-width copies because `alignSelf`/`numberOfLines` shrink-wrap
@@ -554,7 +567,7 @@ without partner approval (see ROADMAP 3B/3C). Letterboxd, Goodreads,
 Polarsteps, Spotify, and Strava are real (see the "Data pull" architecture
 note above); types were already shaped to accommodate the rest. (Multi-user
 accounts, owner-scoped `auth.uid()` RLS, and connection *creation* against the
-real directory — NFC bump, Search send/accept, SMS-invite claim — are all
+real directory — QR bump, NFC bump, Search send/accept, SMS-invite claim — are all
 **built**; see the Supabase section above.)
 
 NFC bump (`src/nfc/tapConnect.ts`) is real — it scans an actual NDEF tag via

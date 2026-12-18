@@ -187,6 +187,7 @@ export default function RootLayout() {
             <Stack.Screen name="connect" />
             <Stack.Screen name="claim/[id]" />
             <Stack.Screen name="add" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="qr" />
             <Stack.Screen name="find" />
             <Stack.Screen name="invite" />
             <Stack.Screen name="settings" />
