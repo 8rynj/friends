@@ -48,6 +48,14 @@
         {
           "nfcPermission": "Knowable uses NFC to connect with people you tap phones with."
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Knowable uses the camera to scan the connect code of someone you're with.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
       ]
     ],
     "experiments": {

@@ -263,6 +263,12 @@ describe('NFC bump (mock pool)', () => {
     const theo = useStore.getState().connections.find((c) => c.id === 'theo')!;
     expect(theo.user.handles.length).toBeGreaterThan(0);
   });
+
+  it('records a QR scan as method qr', async () => {
+    const preview = await useStore.getState().previewCandidate('theo');
+    await useStore.getState().confirmNfcConnection(preview!, 'qr');
+    expect(useStore.getState().connections.find((c) => c.id === 'theo')!.method).toBe('qr');
+  });
 });
 
 describe('toggleCrush (mock pool)', () => {

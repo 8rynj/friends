@@ -80,7 +80,10 @@ export type ConnectionType =
   | 'romantic';
 
 /** How a connection was first captured (Spec §5B). */
-export type ConnectionMethod = 'nfc' | 'sms' | 'search';
+export type ConnectionMethod = 'nfc' | 'qr' | 'sms' | 'search';
+
+/** The in-person methods: both scan a `knowable:<id>` code (src/lib/connectCode.ts). */
+export type InPersonMethod = 'nfc' | 'qr';
 
 /** A single shared point of common ground surfaced as an icebreaker (§3, §5B). */
 export interface Commonality {
