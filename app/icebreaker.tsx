@@ -26,6 +26,7 @@ import {
   OutlineText,
   Pill,
   RippedEdge,
+  ErrorState,
 } from '../src/components';
 import {
   cardBackgrounds,
@@ -41,6 +42,7 @@ import { justBumped, handleMeta } from '../src/data/mock';
 import { computeCommonalities } from '../src/engine/commonality';
 import { useStore } from '../src/store/useStore';
 import { useReducedMotion } from '../src/hooks/useReducedMotion';
+import { isSupabaseConfigured } from '../src/lib/supabase';
 
 export default function IcebreakerScreen() {
   const insets = useSafeAreaInsets();
@@ -49,12 +51,15 @@ export default function IcebreakerScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
 
   const user = useStore((s) => s.user);
-  // Show the just-bumped person (added to the store before navigating here);
-  // fall back to the sample connection when opened without an id.
-  const connection =
-    useStore((s) => s.connections.find((c) => c.id === String(id))) ?? justBumped;
+  // Show the just-bumped person (added to the store before navigating here).
+  // Only the mock/demo build falls back to the sample connection; a live build
+  // never shows a sample person as if you'd just met them.
+  const found = useStore((s) => s.connections.find((c) => c.id === String(id)));
+  const connection = found ?? (isSupabaseConfigured ? undefined : justBumped);
   // Computed live from both profiles — the engine is the source of truth.
-  const commonalities = computeCommonalities(user, connection.user, 3, connection.connectionType);
+  const commonalities = connection
+    ? computeCommonalities(user, connection.user, 3, connection.connectionType)
+    : [];
 
   // Bump collision — cards fly in from opposite sides and collide (§7).
   const leftX = useSharedValue(reduced ? 0 : -160);
@@ -77,6 +82,19 @@ export default function IcebreakerScreen() {
   const bumpStyle = useAnimatedStyle(() => ({
     opacity: withDelay(motion.bump, withTiming(1, { duration: 200 })),
   }));
+
+  if (!connection) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.appBg, alignItems: 'center', justifyContent: 'center', padding: spacing.screen }}>
+        <ErrorState
+          title="Connection not found"
+          body="It may still be syncing. Check your People tab."
+          actionLabel="Go home"
+          onAction={() => router.replace('/(tabs)')}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.appBg }}>

@@ -141,8 +141,73 @@ const DEFAULT_SETTINGS: Settings = {
   defaultCadence: 'monthly',
 };
 
+/**
+ * A blank profile for a live build (Supabase configured). The mock seed's
+ * sample person must never stand in for a real account: the first sync would
+ * push it up as this user's profile.
+ */
+const blankUser: User = {
+  id: 'me',
+  name: '',
+  avatarColor: palette.orange,
+  interests: [],
+  hobbies: [],
+  topHobbies: [],
+  bucketList: [],
+  certifications: [],
+  travel: [],
+  lifeExperiences: [],
+  handles: [],
+  profileCompletion: 0,
+};
+
+/**
+ * Starting state. The mock/demo build seeds sample people so the app is
+ * populated offline; a live build starts empty, and everything real arrives
+ * from the remote hydrate in `startSupabaseSync`. Also used by `resetApp`
+ * (sign-out), so signing out of a live build never shows sample people.
+ */
+function seedState(live: boolean = isSupabaseConfigured) {
+  if (live) {
+    return {
+      // Onboarding is decided by the remote profile row once sync is ready
+      // (see app/_layout.tsx), not by this placeholder.
+      onboarded: false,
+      user: blankUser,
+      connections: [] as Connection[],
+      nudges: [] as import('../data/types').Nudge[],
+      outgoingRequests: [] as OutgoingRequest[],
+      incomingRequests: [] as IncomingRequest[],
+      pendingConnections: [] as PendingConnection[],
+      settings: DEFAULT_SETTINGS,
+      pushToken: null as string | null,
+    };
+  }
+  return {
+    onboarded: true, // seeded user exists; onboarding edits the same profile
+    user: currentUser,
+    connections: mockConnections,
+    // Seed time nudges + generated event nudges (new shared commonalities).
+    nudges: [...mockNudges, ...generateEventNudges(currentUser, mockConnections)],
+    outgoingRequests: [] as OutgoingRequest[],
+    incomingRequests: incomingRequestsSeed,
+    pendingConnections: [] as PendingConnection[],
+    settings: DEFAULT_SETTINGS,
+    pushToken: null as string | null,
+  };
+}
+
+/**
+ * Remote sync progress for a live build: 'idle' when there's no signed-in
+ * sync (mock build, or signed out), 'loading' while the first hydrate runs,
+ * 'ready' once remote state has replaced the local seed, 'error' when that
+ * hydrate failed (Home shows a retry instead of stale or sample data).
+ */
+export type SyncStatus = 'idle' | 'loading' | 'ready' | 'error';
+
 interface AppState {
   hasHydrated: boolean;
+  syncStatus: SyncStatus;
   onboarded: boolean;
   user: User;
   connections: Connection[];
@@ -159,6 +224,7 @@ interface AppState {
   pushToken: string | null;
 
   setHasHydrated: (v: boolean) => void;
+  setSyncStatus: (v: SyncStatus) => void;
   /** Merge a profile patch and recompute completion (onboarding / editing). */
   completeProfile: (patch: Partial<User>) => void;
   /** Replace a single array facet and recompute completion (profile editors). */
@@ -224,7 +290,7 @@ interface AppState {
   // --- Settings ---
   /** Merge a settings patch (privacy / notifications / defaults). */
   updateSettings: (patch: Partial<Settings>) => void;
-  /** Reset all app data back to the seed state (mock sign-out). */
+  /** Reset all app data back to the seed state (sign-out): sample people in the demo build, empty in a live one. */
   resetApp: () => void;
 
   // --- Push notifications ---
@@ -236,18 +302,11 @@ export const useStore = create<AppState>()(
   persist(
     (set, get) => ({
       hasHydrated: false,
-      onboarded: true, // seeded user exists; onboarding edits the same profile
-      user: currentUser,
-      connections: mockConnections,
-      // Seed time nudges + generated event nudges (new shared commonalities).
-      nudges: [...mockNudges, ...generateEventNudges(currentUser, mockConnections)],
-      outgoingRequests: [],
-      incomingRequests: incomingRequestsSeed,
-      pendingConnections: [],
-      settings: DEFAULT_SETTINGS,
-      pushToken: null,
+      syncStatus: 'idle',
+      ...seedState(),
 
       setHasHydrated: (v) => set({ hasHydrated: v }),
+      setSyncStatus: (v) => set({ syncStatus: v }),
 
       completeProfile: (patch) =>
         set((s) => {
@@ -647,25 +706,16 @@ export const useStore = create<AppState>()(
       updateSettings: (patch) =>
         set((s) => ({ settings: { ...s.settings, ...patch } })),
 
-      resetApp: () =>
-        set({
-          user: currentUser,
-          connections: mockConnections,
-          nudges: [...mockNudges, ...generateEventNudges(currentUser, mockConnections)],
-          outgoingRequests: [],
-          incomingRequests: incomingRequestsSeed,
-          pendingConnections: [],
-          settings: DEFAULT_SETTINGS,
-          pushToken: null,
-          onboarded: true,
-        }),
+      resetApp: () => set({ ...seedState(), syncStatus: 'idle' }),
 
       setPushToken: (token) => set({ pushToken: token }),
     }),
     {
       // Bumped to v9: dropped metContext, added private Connection.notes,
       // request `note` → `message`. (v8: pushToken; v7: User.phone.)
-      name: 'knowable-store-v9',
+      // A live build keeps its own key, so sample data cached by an earlier
+      // mock/demo run on the same device can never surface as real data.
+      name: isSupabaseConfigured ? 'knowable-store-v9-live' : 'knowable-store-v9',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({
         onboarded: s.onboarded,
@@ -695,8 +745,10 @@ export const useStore = create<AppState>()(
  * or CI), or while signed out, this never runs — the app is mock seed +
  * AsyncStorage persistence only, exactly as before auth/Supabase existed.
  *
- * On start, remote state (once fetched) overwrites the local/mock state that
- * rendered first. After that, `connections`/`nudges`/`pendingConnections`/
+ * On start, remote state (once fetched) overwrites the local state that
+ * rendered first (empty in a live build — see `seedState`); `syncStatus`
+ * tracks that hydrate, and a failure surfaces as 'error' instead of quietly
+ * staying on local data. After that, `connections`/`nudges`/`pendingConnections`/
  * `incomingRequests`/`outgoingRequests` are read-hydrated only — they can't
  * be manufactured from local/mock state (see src/data/repository.ts module
  * docs) — while `profiles` stays a full push-on-change mirror, and
@@ -716,6 +768,7 @@ export function startSupabaseSync(ownerId: string) {
   activeOwnerId = ownerId;
 
   const initial = useStore.getState();
+  useStore.setState({ syncStatus: 'loading' });
   // Device-local, not part of loadOrSeedRemoteState's profile shape — push it
   // once up front so a token registered before sign-in still reaches push_tokens.
   if (initial.pushToken) repository.savePushTokenRemote(ownerId, initial.pushToken, null);
@@ -735,8 +788,15 @@ export function startSupabaseSync(ownerId: string) {
       ownerId,
     )
     .then((remote) => {
-      if (activeOwnerId !== ownerId || !remote) return;
+      if (activeOwnerId !== ownerId) return;
+      if (!remote) {
+        // loadOrSeedRemoteState already logged it. Don't quietly carry on with
+        // whatever was local: say so, and let Home offer a retry.
+        useStore.setState({ syncStatus: 'error' });
+        return;
+      }
       useStore.setState({
+        syncStatus: 'ready',
         user: { ...remote.user, profileCompletion: computeCompletion(remote.user) },
         settings: remote.settings,
         connections: remote.connections,
@@ -747,7 +807,10 @@ export function startSupabaseSync(ownerId: string) {
         onboarded: remote.onboarded ?? initial.onboarded,
       });
     })
-    .catch((error) => console.warn('[supabase] initial hydrate failed, staying on local data', error));
+    .catch((error) => {
+      console.warn('[supabase] initial hydrate failed', error);
+      if (activeOwnerId === ownerId) useStore.setState({ syncStatus: 'error' });
+    });
 
   syncUnsubscribe = useStore.subscribe((state, prev) => {
     if (activeOwnerId !== ownerId) return;
@@ -781,6 +844,15 @@ export function stopSupabaseSync() {
   syncUnsubscribe?.();
   syncUnsubscribe = null;
   activeOwnerId = null;
+  useStore.setState({ syncStatus: 'idle' });
+}
+
+/** Run the first hydrate again after it failed (Home's retry button). */
+export function retrySupabaseSync() {
+  const ownerId = activeOwnerId;
+  if (!ownerId) return;
+  stopSupabaseSync();
+  startSupabaseSync(ownerId);
 }
 
 /** Stable helper used across screens: is a connection's next nudge due today? */

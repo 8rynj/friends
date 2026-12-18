@@ -18,6 +18,7 @@ import {
   Avatar,
   CollageCard,
   EmptyState,
+  ErrorState,
   Fab,
   Marquee,
   OutlineText,
@@ -35,7 +36,7 @@ import {
 } from '../../src/theme';
 import { marqueePhrases } from '../../src/data/mock';
 import { commonalityCount } from '../../src/engine/commonality';
-import { isDue, useStore } from '../../src/store/useStore';
+import { isDue, retrySupabaseSync, useStore } from '../../src/store/useStore';
 import { useReducedMotion } from '../../src/hooks/useReducedMotion';
 
 export default function HomeScreen() {
@@ -50,6 +51,7 @@ export default function HomeScreen() {
   const incomingRequests = useStore((s) => s.incomingRequests);
   const acceptIncoming = useStore((s) => s.acceptIncoming);
   const ignoreIncoming = useStore((s) => s.ignoreIncoming);
+  const syncStatus = useStore((s) => s.syncStatus);
 
   // "Not interested" connections are hidden from Home entirely (V2).
   const connections = allConnections.filter((c) => !c.archived);
@@ -105,6 +107,18 @@ export default function HomeScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
+        {/* Live build only: the first load from the backend failed. Say so
+            and offer a retry rather than showing stale or sample people. */}
+        {syncStatus === 'error' && (
+          <ErrorState
+            title="Couldn't load your people"
+            body="Check your connection and try again."
+            actionLabel="Try again"
+            onAction={retrySupabaseSync}
+            style={{ marginBottom: spacing.lg }}
+          />
+        )}
+
         {/* Stat pills — tilted, alternating directions (§8). */}
         <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg, flexWrap: 'wrap' }}>
           <View style={{ transform: [{ rotate: '-2deg' }] }}>

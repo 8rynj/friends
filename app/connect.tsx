@@ -4,9 +4,10 @@
  * Lists the data-pull platforms; connecting one pulls signals onto the
  * profile and feeds the commonality engine. Letterboxd, Goodreads and
  * Polarsteps run real (unofficial, username-based) pulls; Spotify and Strava run real OAuth
- * pulls once their env vars are configured (falls back to the simulated dev
- * pull otherwise, same as every other source, which has no real adapter
- * yet). Connected platforms show their pulled highlights.
+ * pulls once their env vars are configured. The mock/demo build falls back to
+ * the simulated pull for everything else; a live build lists only the sources
+ * that pull real data (`availableDataPullSources`). Connected platforms show
+ * their pulled highlights.
  */
 import React, { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -14,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Button, CollageCard, OutlineText, Pill, SkeletonBlock } from '../src/components';
 import { border, colors, palette, spacing, type } from '../src/theme';
-import { DATA_PULL_SOURCES, dataPullBlurb } from '../src/data/datapull';
+import { availableDataPullSources, dataPullBlurb } from '../src/data/datapull';
 import { handleMeta } from '../src/data/mock';
 import { DataPullSource } from '../src/data/types';
 import { useStore } from '../src/store/useStore';
@@ -150,7 +151,7 @@ export default function ConnectScreen() {
           Connect a platform to auto-match with people on the things you actually love.
         </Text>
 
-        {DATA_PULL_SOURCES.map((s, i) => {
+        {availableDataPullSources().map((s, i) => {
           const connected = isConnected(s);
           const summary = connected ? pulledSummary(s, pulled) : null;
           const rotate = i % 2 === 0 ? '-0.4deg' : '0.5deg';

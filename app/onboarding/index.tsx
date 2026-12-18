@@ -28,7 +28,7 @@ import {
 import { border, colors, fonts, palette, spacing, type } from '../../src/theme';
 import { handleMeta } from '../../src/data/mock';
 import { hobbyCatalog } from '../../src/data/catalog';
-import { DATA_PULL_SOURCES, dataPullBlurb } from '../../src/data/datapull';
+import { availableDataPullSources, dataPullBlurb } from '../../src/data/datapull';
 import { DataPullSource, HandleSource } from '../../src/data/types';
 import { useStore } from '../../src/store/useStore';
 import { trackEvent } from '../../src/lib/analytics';
@@ -41,6 +41,8 @@ const HANDLE_OPTIONS: HandleSource[] = [
 // Real, no-auth username pulls you can run right here in onboarding.
 const PULL_SOURCES: DataPullSource[] = ['letterboxd', 'goodreads', 'polarsteps'];
 const TOTAL_STEPS = 4;
+/** Sources offered as data pulls in this build; the rest fall back to plain handles. */
+const PULLABLE_SOURCES: DataPullSource[] = availableDataPullSources();
 
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
@@ -274,9 +276,10 @@ export default function OnboardingScreen() {
 
               {/* Every integration, connectable right here. Letterboxd/Goodreads/
                   Polarsteps are real public-username pulls; the rest connect with one tap
-                  (Spotify/Strava real when keyed, others simulated). */}
+                  (Spotify/Strava real when keyed, others simulated in the demo build only;
+                  a live build moves sources with no real pull to the handles list below). */}
               <View style={{ gap: spacing.sm, marginTop: 4 }}>
-                {DATA_PULL_SOURCES.map((s) => {
+                {PULLABLE_SOURCES.map((s) => {
                   const pulled = isPulled(s);
                   const isUsername = PULL_SOURCES.includes(s);
                   return (
@@ -386,7 +389,7 @@ export default function OnboardingScreen() {
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
                 {HANDLE_OPTIONS.filter(
-                  (s) => !(DATA_PULL_SOURCES as string[]).includes(s),
+                  (s) => !(PULLABLE_SOURCES as string[]).includes(s),
                 ).map((s) => (
                   <Pressable
                     key={s}
