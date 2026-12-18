@@ -71,6 +71,7 @@ const fullySchema = {
     push_tokens: T(),
     crushes: T(),
     connection_notes: T(['connection_id', 'owner_id', 'body']),
+    connect_codes: T(),
   },
   fns: {
     ...baseFns,
@@ -81,15 +82,28 @@ const fullySchema = {
     list_incoming_requests: [[]],
     confirm_connection: [['other', 'my_shares', 'p_method']],
     toggle_crush: [['p_connection']],
+    preview_connect_code: [['p_code']],
+    redeem_connect_code: [['p_code', 'my_shares']],
   },
 };
 
 describe('runHealthCheck', () => {
-  it('passes a project with every migration through 0006 applied', async () => {
+  it('passes a project with every migration through 0007 applied', async () => {
     const report = await runHealthCheck(fakeProbe(fullySchema));
     const failures = report.migrations.flatMap((m) => m.lines.filter((l) => l.status !== 'pass'));
     expect(failures).toEqual([]);
     expect(report.ok).toBe(true);
+    expect(report.appliedThrough).toBe('0007_expiring_connect_codes');
+  });
+
+  it('reports a project stopped at 0006 (no expiring codes yet)', async () => {
+    const report = await runHealthCheck(
+      fakeProbe({
+        tables: { ...fullySchema.tables, connect_codes: undefined as unknown as string[] },
+        fns: { ...fullySchema.fns, preview_connect_code: undefined as unknown as string[][], redeem_connect_code: undefined as unknown as string[][] },
+      }),
+    );
+    expect(report.ok).toBe(false);
     expect(report.appliedThrough).toBe('0006_notes_drop_met_context');
   });
 

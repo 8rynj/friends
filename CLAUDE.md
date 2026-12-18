@@ -153,19 +153,32 @@ server/
   gates the whole bump flow on `settings.nfcEnabled`, scans one NDEF tag
   (`knowable:<personId>` text record), resolves the id through `previewCandidate`
   (real directory when signed in, `newCandidates` mock pool otherwise), then
-  requires an explicit **Connect** tap before `confirmNfcConnection` →
-  `/icebreaker`. A cancelled/failed scan surfaces inline, never silently no-ops.
+  requires an explicit tap. Offline that tap is **Connect** →
+  `confirmNfcConnection` → `/icebreaker`. In a live build it's **Send
+  request** → `sendConnectRequest`, because a sticker only carries a stable
+  profile id and, since 0007, a bare id can't create a connection. A
+  cancelled/failed scan surfaces inline, never silently no-ops.
+- **Connecting needs the other person's action — a hard rule.** Since
+  `0007_expiring_connect_codes.sql`, clients can't call `confirm_connection`
+  directly; it only runs inside `accept_request` (they accepted),
+  `claim_pending_connection` (they sent the invite) and `redeem_connect_code`
+  (they showed a code in the last 5 minutes). Don't re-grant it, and don't add
+  a new path that connects from a bare profile id (ids are handed out by
+  `search_profiles`, so that would let anyone connect with anyone).
 - **QR bump (`app/qr.tsx`)** is the camera version of the same flow, and the
   one that works iPhone to iPhone (an iPhone can't act as an NFC tag for
-  another iPhone) and in the free-signing build. "My code" renders
-  `knowable:<user.id>` as a QR; "Scan theirs" reads one with expo-camera and
-  runs the same `previewCandidate` → Connect tap → `confirmNfcConnection(candidate, 'qr')`
-  path. Both formats go through `src/lib/connectCode.ts`
-  (`encodeConnectCode`/`parseConnectCode`) — don't hand-parse the prefix.
-  Connections made this way carry `method: 'qr'` (`connections.method` is free
-  text, so no migration). Known gap: the code is the stable profile id, so a
-  screenshot keeps working for anyone; a short-lived server-issued token is the
-  fix if that matters.
+  another iPhone) and in the free-signing build. In a live build "My code"
+  shows `knowable:code:<code>` from `issue_connect_code`: valid 5 minutes,
+  swapped for a new one 15 seconds before it runs out, and each new code
+  retires the previous one, so a screenshot stops working. A code works for
+  anyone who scans it while it's valid (showing it to three people at a table
+  is fine). "Scan theirs" reads it with expo-camera → `previewConnectCode` →
+  Connect tap → `redeemConnectCode`. A live build rejects a bare
+  `knowable:<id>` QR as out of date. Offline builds keep `knowable:<user.id>`
+  against the mock pool via `previewCandidate`/`confirmNfcConnection(candidate, 'qr')`.
+  Every format goes through `src/lib/connectCode.ts` (`parseScannedCode`,
+  `parseConnectCode`) — don't hand-parse the prefix. Connections made this
+  way carry `method: 'qr'`.
 - **Push notifications (`src/notifications/`, `server/sendPush.ts`,
   `supabase/functions/send-push/`, `supabase/migrations/0004_push_notifications.sql`)**
   — the client registers/clears an Expo push token as the Settings
@@ -265,7 +278,7 @@ not a demo.
 
 1. Create a project at supabase.com (or use an existing one).
 2. In the SQL editor, run every file in `supabase/migrations/` in order
-   (`0001_baseline.sql` through `0006_notes_drop_met_context.sql`). They're idempotent
+   (`0001_baseline.sql` through `0007_expiring_connect_codes.sql`). They're idempotent
    (`create table if not exists`, `create or replace function`, drop-then-create
    for policies) — safe to re-run.
 3. Copy `.env.example` to `.env.local` and fill in `EXPO_PUBLIC_SUPABASE_URL` /
@@ -297,8 +310,10 @@ RLS), `contact_log`, `handles`, `nudges`,
 `pending_connections` (SMS-invite tokens), `requests` (Search send/accept
 handshake). Multi-table invariants go through `security definer` RPCs rather
 than raw client writes: `confirm_connection` (create/find a connection, seed
-its nudge sequence), `log_outreach` (log contact + advance `next_nudge` from
-cadence), `accept_request`, `search_profiles`.
+its nudge sequence; server-side only since 0007), `log_outreach` (log contact
++ advance `next_nudge` from cadence), `accept_request`, `search_profiles`,
+and 0007's `issue_connect_code`/`preview_connect_code`/`redeem_connect_code`
+over `connect_codes` (no RLS policies, RPC-only).
 
 **How it works:**
 
@@ -341,7 +356,8 @@ cadence), `accept_request`, `search_profiles`.
   (`get_profile_preview`, `list_incoming_requests`,
   `preview_pending_connection`, `claim_pending_connection`, plus
   `confirm_connection`/`accept_request` gaining `method`; 0006 later dropped
-  their `met_context`). Each
+  their `met_context`; 0007 made `confirm_connection` server-side only and
+  added the expiring QR code RPCs). Each
   action falls back to the local mock pool (`src/data/mock.ts`) when
   `activeOwnerId` is unset (Supabase not configured, or signed out) — the
   offline/demo experience is unchanged. A real connect needs a **second real
@@ -572,8 +588,9 @@ real directory — QR bump, NFC bump, Search send/accept, SMS-invite claim — a
 
 NFC bump (`src/nfc/tapConnect.ts`) is real — it scans an actual NDEF tag via
 `react-native-nfc-manager` — and the id it reads resolves against the real
-directory (`get_profile_preview` + `confirm_connection`) when signed in, or
-the local `newCandidates` mock pool otherwise.
+directory (`get_profile_preview`, then a connect request) when signed in, or
+the local `newCandidates` mock pool otherwise. QR bump uses expiring codes
+(`issue_connect_code`/`redeem_connect_code`) when signed in.
 
 Local nudge reminders ARE wired (`src/engine/notifications.ts` +
 `src/hooks/useNudgeReminders.ts`): expo-notifications schedules an on-device

@@ -11,6 +11,12 @@
  * the tag's id against the real directory (`get_profile_preview` +
  * `confirm_connection`) when signed into a real Supabase backend, and fall
  * back to the local `newCandidates` mock pool otherwise.
+ *
+ * In a live build an NFC sticker only carries a profile id, and since 0007 a
+ * bare id can't create a connection (that's what made screenshots of QR codes
+ * dangerous). So a live bump sends a connect request the other person
+ * accepts, like Search. QR bump (app/qr.tsx) uses expiring codes instead and
+ * connects straight away.
  */
 import React, { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -21,8 +27,9 @@ import { Avatar, Button, CollageCard, OutlineText, Pill } from '../src/component
 import { border, colors, palette, spacing, type } from '../src/theme';
 import { CandidatePreview, useStore } from '../src/store/useStore';
 import { cancelScan, isNfcAvailable, isScanCancelled, scanForConnectId } from '../src/nfc/tapConnect';
+import { isSupabaseConfigured } from '../src/lib/supabase';
 
-type BumpStatus = 'idle' | 'scanning' | 'confirm' | 'unsupported' | 'error';
+type BumpStatus = 'idle' | 'scanning' | 'confirm' | 'sent' | 'unsupported' | 'error';
 
 export default function AddScreen() {
   const insets = useSafeAreaInsets();
@@ -30,6 +37,7 @@ export default function AddScreen() {
   const connections = useStore((s) => s.connections);
   const previewCandidate = useStore((s) => s.previewCandidate);
   const confirmNfcConnection = useStore((s) => s.confirmNfcConnection);
+  const sendConnectRequest = useStore((s) => s.sendConnectRequest);
   const pending = useStore((s) => s.pendingConnections);
   const nfcEnabled = useStore((s) => s.settings.nfcEnabled);
 
@@ -77,6 +85,23 @@ export default function AddScreen() {
   const confirmConnect = async () => {
     if (!found) return;
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    if (isSupabaseConfigured) {
+      const result = await sendConnectRequest(found.id);
+      if (result.outcome === 'accepted') {
+        setStatus('idle');
+        setFound(null);
+        router.replace(`/icebreaker?id=${result.connectionId}`);
+      } else if (result.outcome === 'pending') {
+        setStatus('sent');
+      } else if (result.outcome === 'already') {
+        setErrorMessage(`You're already connected with ${found.name.split(' ')[0]}.`);
+        setStatus('error');
+      } else {
+        setErrorMessage("Couldn't send that request right now. Give it another try.");
+        setStatus('error');
+      }
+      return;
+    }
     const id = await confirmNfcConnection(found);
     setStatus('idle');
     setFound(null);
@@ -214,15 +239,27 @@ export default function AddScreen() {
             <CollageCard background={palette.cream} rotate="0.5deg" taped style={{ alignItems: 'center', paddingVertical: 26 }}>
               <Avatar name={found.name} color={found.avatarColor} size={64} shadowed />
               <Text style={[type.cardTitle, { color: colors.nearBlack, marginTop: 12, textAlign: 'center' }]}>
-                Connect with {found.name}?
+                {isSupabaseConfigured ? `Send ${found.name} a request?` : `Connect with ${found.name}?`}
               </Text>
               <Text style={[type.body, { color: colors.textMutedOnLight, marginTop: 4, textAlign: 'center' }]}>
-                You both tapped — confirm to add them.
+                {isSupabaseConfigured ? "You'll connect once they accept." : 'You both tapped — confirm to add them.'}
               </Text>
               <View style={{ gap: spacing.sm, marginTop: spacing.md, alignSelf: 'stretch' }}>
-                <Button label="Connect" variant="primary" fullWidth onPress={confirmConnect} />
+                <Button label={isSupabaseConfigured ? 'Send request' : 'Connect'} variant="primary" fullWidth onPress={confirmConnect} />
                 <Button label="Not now" variant="secondary" fullWidth onPress={dismiss} />
               </View>
+            </CollageCard>
+          )}
+
+          {status === 'sent' && found && (
+            <CollageCard background={palette.cream} rotate="-0.4deg" style={{ alignItems: 'center', paddingVertical: 24 }}>
+              <Text style={[type.cardTitle, { color: colors.nearBlack, textAlign: 'center' }]}>
+                Request sent to {found.name.split(' ')[0]}
+              </Text>
+              <Text style={[type.body, { color: colors.textMutedOnLight, marginTop: 4, textAlign: 'center' }]}>
+                You'll connect once they accept. To connect right now, use Scan a code.
+              </Text>
+              <Button label="Done" variant="secondary" onPress={dismiss} style={{ marginTop: spacing.md }} />
             </CollageCard>
           )}
 
